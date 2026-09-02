@@ -49,7 +49,7 @@ export default function Home() {
       <section className="relative overflow-hidden bg-ivory">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-0 right-0 top-0 w-[760px] max-w-[65vw] opacity-[.12] sm:opacity-[.30]"
+          className="pointer-events-none absolute bottom-0 right-0 top-0 w-[760px] max-w-[65vw] opacity-[.06] sm:opacity-[.14]"
         >
           <svg
             className="h-full w-full"

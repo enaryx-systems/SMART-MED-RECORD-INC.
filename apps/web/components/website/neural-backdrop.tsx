@@ -1,5 +1,5 @@
 export function NeuralBackdrop({
-  className = "opacity-[.12] sm:opacity-[.30]",
+  className = "opacity-[.06] sm:opacity-[.14]",
 }: {
   className?: string;
 }) {
