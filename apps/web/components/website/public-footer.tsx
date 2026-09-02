@@ -59,7 +59,13 @@ export function PublicFooter() {
         </div>
       </div>
       <div className="border-t border-white/10 px-6 py-5 text-center text-xs text-white/45">
-        © 2026 Smart Med Records. All rights reserved. HIPAA-aligned workflows · Secure & encrypted.
+        <p>
+          © 2026 Smart Med Records. All rights reserved. HIPAA-aligned workflows · Secure &amp;
+          encrypted.
+        </p>
+        <p className="mt-1.5 text-white/35">
+          Crafted by <span className="font-semibold tracking-wide text-white/55">ENARYX</span>
+        </p>
       </div>
     </footer>
   );

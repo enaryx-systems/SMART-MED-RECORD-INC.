@@ -292,7 +292,7 @@ export default function Home() {
             width={1254}
             height={1254}
             loading="lazy"
-            className="aspect-[4/3] w-full rounded-2xl object-cover object-center"
+            className="aspect-square w-full rounded-2xl object-contain"
           />
           <div className="grid grid-cols-3 gap-3 px-3 py-5 text-center">
             <div>
