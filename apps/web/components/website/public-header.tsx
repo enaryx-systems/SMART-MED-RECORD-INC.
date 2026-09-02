@@ -39,7 +39,7 @@ export function PublicHeader() {
   }, [pathname]);
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-pine/10 bg-ivory/92 backdrop-blur-xl">
+    <header className="sticky top-0 z-50 w-full border-b border-pine/10 bg-ivory/90 backdrop-blur-xl">
       <div className="flex h-[68px] w-full items-center justify-between gap-3 px-4 sm:h-[76px] sm:px-5 lg:px-8 xl:px-12">
         <Logo />
 

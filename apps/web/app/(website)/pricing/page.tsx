@@ -114,7 +114,7 @@ export default function Pricing() {
                       className="flex items-center gap-2.5 border-b border-pine/10 py-2 text-xs font-medium text-ink last:border-0"
                       key={feature}
                     >
-                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald/12 text-emerald ring-1 ring-emerald/15">
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald/10 text-emerald ring-1 ring-emerald/15">
                         <Check size={11} strokeWidth={3} />
                       </span>
                       {feature}

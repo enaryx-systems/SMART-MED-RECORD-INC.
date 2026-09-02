@@ -94,7 +94,7 @@ export function NotificationBell() {
                     onClick={() => setOpen(false)}
                     className="flex items-start gap-2.5 rounded-xl px-3 py-2.5 transition-colors duration-fast hover:bg-mint/30"
                   >
-                    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald/12 text-emerald">
+                    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald/10 text-emerald">
                       <FilePlus2 size={14} />
                     </span>
                     <div className="min-w-0">

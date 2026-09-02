@@ -170,7 +170,7 @@ export default function AboutPage() {
             <div className="mt-12 grid gap-5 md:grid-cols-3">
               {strategy.map(({ icon: Icon, title, copy }) => (
                 <article
-                  className="rounded-2xl border border-white/12 bg-white/5 p-7 backdrop-blur transition hover:-translate-y-1 hover:border-gold/35 hover:bg-white/10"
+                  className="rounded-2xl border border-white/10 bg-white/5 p-7 backdrop-blur transition hover:-translate-y-1 hover:border-gold/35 hover:bg-white/10"
                   key={title}
                 >
                   <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-gold/30 bg-gold/10 text-gold">
