@@ -8,7 +8,7 @@ const portalEnabled = process.env.NEXT_PUBLIC_PORTAL_ENABLED === "true";
 const socialLinks = [
   { label: "LinkedIn", href: "https://www.linkedin.com", Icon: Linkedin },
   { label: "Facebook", href: "https://www.facebook.com", Icon: Facebook },
-  { label: "Instagram", href: "https://www.instagram.com", Icon: Instagram },
+  { label: "Instagram", href: "https://www.instagram.com/smartmedrecordinc", Icon: Instagram },
   { label: "YouTube", href: "https://www.youtube.com", Icon: Youtube },
 ];
 
