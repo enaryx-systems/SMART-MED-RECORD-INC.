@@ -3,14 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
-import type { Role } from "@/lib/types/portal";
-
-const ROLE_HOME: Record<Role, string> = {
-  CLIENT: "/portal/dashboard",
-  ADMIN: "/portal/admin/dashboard",
-  REVIEWER: "/portal/reviewer/dashboard",
-  BILLING: "/portal/finance/dashboard",
-};
+import { ROLE_HOME } from "@/lib/auth/role-routes";
 
 export default function PortalIndexPage() {
   const router = useRouter();

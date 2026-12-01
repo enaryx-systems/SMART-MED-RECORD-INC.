@@ -10,14 +10,7 @@ import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { PageHeader } from "@/components/portal/page-header";
 import { TextInput } from "@/components/portal/text-input";
 import { Button } from "@/components/portal/button";
-import type { Role } from "@/lib/types/portal";
-
-const CASE_PATH_PREFIX: Record<Role, string> = {
-  CLIENT: "/portal/cases",
-  ADMIN: "/portal/admin/cases",
-  REVIEWER: "/portal/reviewer/cases",
-  BILLING: "/portal/cases",
-};
+import { CASE_PATH_PREFIX } from "@/lib/auth/role-routes";
 
 const searchSchema = z.object({
   q: z.string().trim().min(2, "Enter at least 2 characters to search."),

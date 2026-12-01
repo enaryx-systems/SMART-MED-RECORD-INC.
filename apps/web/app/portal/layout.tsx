@@ -7,53 +7,13 @@ import { ClerkProvider, useClerk } from "@clerk/nextjs";
 import { PortalSidebar } from "@/components/portal/sidebar";
 import { PortalHeader } from "@/components/portal/header";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
-import type { Role } from "@/lib/types/portal";
+import { isAllowed, ROLE_HOME } from "@/lib/auth/role-routes";
 
 const poppins = Poppins({
   subsets: ["latin"],
   weight: ["500", "600", "700"],
   variable: "--font-portal-heading",
 });
-
-const ROLE_HOME: Record<Role, string> = {
-  CLIENT: "/portal/dashboard",
-  ADMIN: "/portal/admin/dashboard",
-  REVIEWER: "/portal/reviewer/dashboard",
-  BILLING: "/portal/finance/dashboard",
-};
-
-const ROLE_PREFIX: Record<Role, string> = {
-  CLIENT: "/portal", // CLIENT owns everything not claimed below
-  ADMIN: "/portal/admin",
-  REVIEWER: "/portal/reviewer",
-  BILLING: "/portal/finance",
-};
-
-const OTHER_PREFIXES = ["/portal/admin", "/portal/reviewer", "/portal/finance"];
-const SHARED_PATHS = ["/portal/support"];
-// Semantic search covers case document content — same RBAC boundary as case
-// documents themselves (CLAUDE.md: BILLING never sees case content).
-const NON_BILLING_SHARED_PATHS = ["/portal/search"];
-
-function isAllowed(role: Role, pathname: string) {
-  if (SHARED_PATHS.some((p) => pathname.startsWith(p))) return true;
-  if (NON_BILLING_SHARED_PATHS.some((p) => pathname.startsWith(p))) return role !== "BILLING";
-  if (role === "CLIENT") {
-    return !OTHER_PREFIXES.some((p) => pathname.startsWith(p));
-  }
-  // ADMIN carries REVIEWER and BILLING permissions server-side already (see
-  // cases.service.ts scopeFor and invoices.service.ts orgWhere), so it also
-  // gets the run of their portal routes here rather than being fenced to
-  // /portal/admin only.
-  if (role === "ADMIN") {
-    return (
-      pathname.startsWith(ROLE_PREFIX.ADMIN) ||
-      pathname.startsWith(ROLE_PREFIX.REVIEWER) ||
-      pathname.startsWith(ROLE_PREFIX.BILLING)
-    );
-  }
-  return pathname.startsWith(ROLE_PREFIX[role]);
-}
 
 // Clerk's default copy names the app after the Clerk application itself
 // ("Sign in to ENARYX") — overridden here so it reads "Portal" regardless of

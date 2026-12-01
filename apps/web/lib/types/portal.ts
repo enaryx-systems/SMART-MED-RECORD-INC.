@@ -7,12 +7,16 @@ export interface Paginated<T> {
 
 export type SortDir = "asc" | "desc";
 
-export type Role = "CLIENT" | "ADMIN" | "REVIEWER" | "BILLING";
+export type Role = "CLIENT" | "ADMIN" | "PRODUCER" | "REVIEWER" | "AUDITOR" | "BILLING";
+
+export const ROLES: Role[] = ["CLIENT", "ADMIN", "PRODUCER", "REVIEWER", "AUDITOR", "BILLING"];
 
 export const ROLE_LABEL: Record<Role, string> = {
   CLIENT: "Client",
-  ADMIN: "Admin",
+  ADMIN: "Admin / Coordinator",
+  PRODUCER: "Producer",
   REVIEWER: "Reviewer",
+  AUDITOR: "Final Auditor",
   BILLING: "Billing",
 };
 
@@ -21,30 +25,60 @@ export const ROLE_LABEL: Record<Role, string> = {
 export const ROLE_COLOR: Record<Role, string> = {
   CLIENT: "#00856F",
   ADMIN: "#00453A",
+  PRODUCER: "#2F6F9F",
   REVIEWER: "#B78A3D",
+  AUDITOR: "#8A3D5C",
   BILLING: "#7C5295",
 };
 
+// SOP section 7 lifecycle (mirrors apps/api CaseStatus).
 export type CaseStatus =
-  "DRAFT" | "NEW" | "IN_PROGRESS" | "ON_HOLD" | "AWAITING_DELIVERY" | "DELIVERED" | "CANCELED";
+  | "DRAFT"
+  | "RECORDS_REQUESTED"
+  | "RECORDS_RECEIVED"
+  | "AWAITING_APPROVAL"
+  | "APPROVED_ASSIGNED"
+  | "IN_PROCESSING"
+  | "UNDER_REVIEW"
+  | "FINAL_AUDIT"
+  | "DELIVERED"
+  | "FOLLOW_UP"
+  | "PAYMENT_PENDING"
+  | "CLOSED"
+  | "ON_HOLD"
+  | "CANCELED";
 
 export const CASE_STATUSES: CaseStatus[] = [
   "DRAFT",
-  "NEW",
-  "IN_PROGRESS",
-  "ON_HOLD",
-  "AWAITING_DELIVERY",
+  "RECORDS_REQUESTED",
+  "RECORDS_RECEIVED",
+  "AWAITING_APPROVAL",
+  "APPROVED_ASSIGNED",
+  "IN_PROCESSING",
+  "UNDER_REVIEW",
+  "FINAL_AUDIT",
   "DELIVERED",
+  "FOLLOW_UP",
+  "PAYMENT_PENDING",
+  "CLOSED",
+  "ON_HOLD",
   "CANCELED",
 ];
 
 export const STATUS_LABEL: Record<CaseStatus, string> = {
   DRAFT: "Draft",
-  NEW: "New",
-  IN_PROGRESS: "In Progress",
-  ON_HOLD: "On Hold",
-  AWAITING_DELIVERY: "Awaiting Delivery",
+  RECORDS_REQUESTED: "Records Requested",
+  RECORDS_RECEIVED: "Records Received",
+  AWAITING_APPROVAL: "Awaiting Approval",
+  APPROVED_ASSIGNED: "Approved / Assigned",
+  IN_PROCESSING: "In Processing",
+  UNDER_REVIEW: "Under Review",
+  FINAL_AUDIT: "Final Audit",
   DELIVERED: "Delivered",
+  FOLLOW_UP: "Follow-Up",
+  PAYMENT_PENDING: "Payment Pending",
+  CLOSED: "Closed",
+  ON_HOLD: "On Hold",
   CANCELED: "Canceled",
 };
 
@@ -52,13 +86,89 @@ export const STATUS_LABEL: Record<CaseStatus, string> = {
 // rather than introducing arbitrary new colors for chart/status differentiation.
 export const STATUS_COLOR: Record<CaseStatus, string> = {
   DRAFT: "#94A3A0",
-  NEW: "#00856F",
-  IN_PROGRESS: "#00453A",
-  ON_HOLD: "#B78A3D",
-  AWAITING_DELIVERY: "#4FB39E",
+  RECORDS_REQUESTED: "#7FA99B",
+  RECORDS_RECEIVED: "#00856F",
+  AWAITING_APPROVAL: "#C79A3F",
+  APPROVED_ASSIGNED: "#2F7F6C",
+  IN_PROCESSING: "#00453A",
+  UNDER_REVIEW: "#2F6F9F",
+  FINAL_AUDIT: "#4FB39E",
   DELIVERED: "#8A6425",
+  FOLLOW_UP: "#A57B3A",
+  PAYMENT_PENDING: "#B5651D",
+  CLOSED: "#3E4A45",
+  ON_HOLD: "#B78A3D",
   CANCELED: "#6B7568",
 };
+
+/** Statuses the firm still waits on (deadline matters). */
+export const OPEN_CASE_STATUSES: CaseStatus[] = [
+  "RECORDS_REQUESTED",
+  "RECORDS_RECEIVED",
+  "AWAITING_APPROVAL",
+  "APPROVED_ASSIGNED",
+  "IN_PROCESSING",
+  "UNDER_REVIEW",
+  "FINAL_AUDIT",
+  "ON_HOLD",
+];
+
+export type LineStatus =
+  | "NOT_STARTED"
+  | "IN_PRODUCTION"
+  | "UNDER_REVIEW"
+  | "RETURNED"
+  | "FINAL_AUDIT"
+  | "RELEASED"
+  | "REVISION_REQUESTED"
+  | "NEEDS_UPDATE";
+
+export const LINE_STATUS_LABEL: Record<LineStatus, string> = {
+  NOT_STARTED: "Not started",
+  IN_PRODUCTION: "In production",
+  UNDER_REVIEW: "Under review",
+  RETURNED: "Returned",
+  FINAL_AUDIT: "Final audit",
+  RELEASED: "Released",
+  REVISION_REQUESTED: "Revision requested",
+  NEEDS_UPDATE: "Needs update",
+};
+
+export const LINE_STATUS_COLOR: Record<LineStatus, string> = {
+  NOT_STARTED: "#94A3A0",
+  IN_PRODUCTION: "#00453A",
+  UNDER_REVIEW: "#2F6F9F",
+  RETURNED: "#B5651D",
+  FINAL_AUDIT: "#4FB39E",
+  RELEASED: "#8A6425",
+  REVISION_REQUESTED: "#B78A3D",
+  NEEDS_UPDATE: "#C79A3F",
+};
+
+export interface PersonRef {
+  id: string;
+  name: string;
+}
+
+export interface OrderLine {
+  id: string;
+  caseId: string;
+  service: ServiceCode;
+  status: LineStatus;
+  producerId: string | null;
+  reviewerId: string | null;
+  auditorId: string | null;
+  producer?: PersonRef | null;
+  reviewer?: PersonRef | null;
+  auditor?: PersonRef | null;
+  sodOverrideReason: string | null;
+  acknowledgedAt: string | null;
+  estHoursLow: string | null;
+  estHoursHigh: string | null;
+  priceCents: number | null;
+  currentVersion: number;
+  updatedAt: string;
+}
 
 export type CaseType =
   | "PERSONAL_INJURY"
@@ -132,6 +242,12 @@ export const DELIVERY_SPEED_LABEL: Record<DeliverySpeed, string> = {
 export type DocumentKind = "CLIENT_UPLOAD" | "DELIVERABLE";
 
 export type CaseEventType =
+  | "ESTIMATE_SENT"
+  | "APPROVAL"
+  | "LINE_STATUS"
+  | "RELEASE"
+  | "REVISION"
+  | "EMAIL_SENT"
   | "NOTE"
   | "STATUS_CHANGE"
   | "ASSIGNMENT"
@@ -237,6 +353,18 @@ export interface Case {
   pdfReference: boolean;
   batesReference: boolean;
   status: CaseStatus;
+  statusBeforeHold: CaseStatus | null;
+  onHoldReason: string | null;
+  estimate: { inputs: EstimateInputs; result: EstimateResult } | null;
+  estimatePriceCents: number | null;
+  estimateSentAt: string | null;
+  approvedAt: string | null;
+  declineReason: string | null;
+  deliveredAt: string | null;
+  closedAt: string | null;
+  mmrPageCount: number;
+  mmrGeneratedAt: string | null;
+  lines?: OrderLine[];
   isDuplicate: boolean;
   /** Prisma Decimal, serialized as a string. */
   estHoursLow: string | null;
@@ -252,6 +380,32 @@ export interface Case {
   owner?: { name: string; email: string };
   assignedReviewerId: string | null;
   assignedReviewer?: { id: string; name: string } | null;
+}
+
+export interface EstimateInputs {
+  focusPages: number;
+  nonFocusPages: number;
+  handwrittenPages: number;
+  poorQualityPages: number;
+  issuesToReview: number;
+  analysisMinutes: number;
+  hourlyRateCents: number;
+  rushPct: number;
+  comments?: string;
+}
+
+export interface EstimateResult {
+  totalPages: number;
+  focusHours: number;
+  nonFocusHours: number;
+  upliftHours: number;
+  analysisHours: number;
+  totalHours: number;
+  hoursLow: number;
+  hoursHigh: number;
+  handwrittenPct: number;
+  poorQualityPct: number;
+  priceCents: number;
 }
 
 export interface CaseStats {

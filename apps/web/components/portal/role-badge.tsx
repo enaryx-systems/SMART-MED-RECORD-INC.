@@ -1,4 +1,4 @@
-import { Banknote, ClipboardList, ShieldCheck, User } from "lucide-react";
+import { Banknote, ClipboardCheck, ClipboardList, PenLine, ShieldCheck, User } from "lucide-react";
 import { ROLE_LABEL, type Role } from "@/lib/types/portal";
 
 // Every role gets its own designated color, distinct from the case-status
@@ -10,7 +10,9 @@ const ROLE_STYLE: Record<
 > = {
   CLIENT: { bg: "bg-emerald/20", text: "text-emerald", icon: User },
   ADMIN: { bg: "bg-pine/20", text: "text-pine", icon: ShieldCheck },
+  PRODUCER: { bg: "bg-[#2F6F9F]/15", text: "text-[#2F6F9F]", icon: PenLine },
   REVIEWER: { bg: "bg-gold/15", text: "text-gold", icon: ClipboardList },
+  AUDITOR: { bg: "bg-[#8A3D5C]/15", text: "text-[#8A3D5C]", icon: ClipboardCheck },
   BILLING: { bg: "bg-[#7C5295]/20", text: "text-[#7C5295]", icon: Banknote },
 };
 
@@ -18,7 +20,7 @@ export function RoleBadge({ role }: { role: Role }) {
   const { bg, text, icon: Icon } = ROLE_STYLE[role];
   return (
     <span
-      className={`inline-flex w-24 items-center justify-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${bg} ${text}`}
+      className={`inline-flex min-w-24 items-center justify-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${bg} ${text}`}
     >
       <Icon size={12} />
       {ROLE_LABEL[role]}

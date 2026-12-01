@@ -1,0 +1,201 @@
+import { getAuthToken } from "@/lib/auth/token";
+import { ApiError, request } from "@/lib/api/client";
+import type { Case, Paginated } from "@/lib/types/portal";
+import type {
+  AuditEntry,
+  DeliverableContent,
+  EmailLogEntry,
+  EmailTemplate,
+  ExportFormat,
+  Lead,
+  LineWorkspace,
+  MissingRecord,
+  PortalSettings,
+  QaCheck,
+  QueueLine,
+  Reports,
+  StaffOption,
+} from "@/lib/types/deliverable";
+
+// SOP workflow API: submit → estimate → approval → assignment → production →
+// review → final audit → delivery → follow-up → closure.
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api";
+
+const post = <T>(path: string, body?: unknown) =>
+  request<T>(path, {
+    method: "POST",
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+export interface EstimateInput {
+  focusPages: number;
+  nonFocusPages: number;
+  handwrittenPages: number;
+  poorQualityPages: number;
+  issuesToReview: number;
+  analysisMinutes: number;
+  hourlyRateCents?: number;
+  comments?: string;
+  lines?: { lineId: string; hoursLow?: number; hoursHigh?: number; priceCents?: number }[];
+}
+
+export const saveEstimate = (caseId: string, input: EstimateInput) =>
+  request<Case>(`/cases/${caseId}/estimate`, { method: "PUT", body: JSON.stringify(input) });
+export const sendEstimate = (caseId: string) => post<Case>(`/cases/${caseId}/estimate/send`);
+export const approveEstimate = (caseId: string) => post<Case>(`/cases/${caseId}/approve`);
+export const declineEstimate = (caseId: string, reason: string) =>
+  post<Case>(`/cases/${caseId}/decline`, { reason });
+export const holdCase = (caseId: string, reason: string) =>
+  post<Case>(`/cases/${caseId}/hold`, { reason });
+export const resumeCase = (caseId: string) => post<Case>(`/cases/${caseId}/resume`);
+export const cancelCase = (caseId: string, reason: string) =>
+  post<Case>(`/cases/${caseId}/cancel`, { reason });
+export const startProcessing = (caseId: string) => post<Case>(`/cases/${caseId}/start`);
+export const runSweep = () => post<{ followUps: number; overdue: number }>(`/admin/sweep`);
+
+export const fetchStaffOptions = () => request<StaffOption[]>("/staff/options");
+export const assignLine = (
+  lineId: string,
+  input: {
+    producerId?: string | null;
+    reviewerId?: string | null;
+    auditorId?: string | null;
+    separationOverrideReason?: string;
+  },
+) => request<unknown>(`/lines/${lineId}/assign`, { method: "PATCH", body: JSON.stringify(input) });
+
+export const acknowledgeLine = (lineId: string) => post<{ ok: true }>(`/lines/${lineId}/ack`);
+export const submitLine = (lineId: string) => post<{ ok: true }>(`/lines/${lineId}/submit`);
+export const reviewLine = (lineId: string, decision: "PASS" | "RETURN", notes?: string) =>
+  post<{ ok: true }>(`/lines/${lineId}/review`, { decision, notes });
+export const auditLine = (
+  lineId: string,
+  decision: "RELEASE" | "RETURN",
+  readThrough: boolean,
+  notes?: string,
+) =>
+  post<{ ok: true; passed: boolean; checks: QaCheck[] }>(`/lines/${lineId}/audit`, {
+    decision,
+    readThrough,
+    notes,
+  });
+export const requestRevision = (lineId: string, text: string) =>
+  post<{ ok: true }>(`/lines/${lineId}/revision`, { text });
+
+export const fetchQueue = (as?: "producer" | "reviewer" | "auditor") =>
+  request<{ active: QueueLine[]; done: QueueLine[] }>(`/work/queue${as ? `?as=${as}` : ""}`);
+
+export const fetchWorkspace = (lineId: string) =>
+  request<LineWorkspace>(`/lines/${lineId}/workspace`);
+export const saveContent = (lineId: string, content: DeliverableContent, baseUpdatedAt: string) =>
+  request<{ id: string; version: number; updatedAt: string; content: DeliverableContent }>(
+    `/lines/${lineId}/content`,
+    { method: "PUT", body: JSON.stringify({ content, baseUpdatedAt }) },
+  );
+export const addLineComment = (
+  lineId: string,
+  input: { text: string; anchor?: string; type?: string; internal?: boolean },
+) => post<unknown>(`/lines/${lineId}/comments`, input);
+export const toggleCommentResolved = (lineId: string, commentId: string) =>
+  request<unknown>(`/lines/${lineId}/comments/${commentId}/resolve`, { method: "PATCH" });
+
+export const generateMmr = (caseId: string) =>
+  post<{ pageCount: number; skipped: string[] }>(`/cases/${caseId}/mmr/generate`);
+
+const FILENAME_RE = /filename\*=UTF-8''([^;]+)/;
+
+/** Authenticated binary fetch (exports, merged records). */
+async function fetchBlob(path: string): Promise<{ blob: Blob; fileName: string }> {
+  const token = await getAuthToken();
+  const res = await fetch(`${API_URL}${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new ApiError(body?.message ?? "Download failed.", res.status);
+  }
+  const match = FILENAME_RE.exec(res.headers.get("Content-Disposition") ?? "");
+  return { blob: await res.blob(), fileName: match ? decodeURIComponent(match[1]) : "download" };
+}
+
+export async function downloadExport(lineId: string, format: ExportFormat, version?: number) {
+  const { blob, fileName } = await fetchBlob(
+    `/lines/${lineId}/export?format=${format}${version ? `&version=${version}` : ""}`,
+  );
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+export async function fetchMmrUrl(caseId: string) {
+  const { blob } = await fetchBlob(`/cases/${caseId}/mmr`);
+  return URL.createObjectURL(blob);
+}
+
+// Missing records (Delivery Mail table).
+export interface MissingRecordInput {
+  period: string;
+  provider?: string;
+  needed: string;
+  certainty: "CONFIRMATORY" | "PROBABLE";
+  statement?: string;
+  pageRefs?: number[];
+}
+export const fetchMissingRecords = (caseId: string) =>
+  request<MissingRecord[]>(`/cases/${caseId}/missing-records`);
+export const addMissingRecord = (caseId: string, input: MissingRecordInput) =>
+  post<MissingRecord>(`/cases/${caseId}/missing-records`, input);
+export const updateMissingRecord = (
+  id: string,
+  input: Partial<MissingRecordInput> & { status?: MissingRecord["status"] },
+) =>
+  request<MissingRecord>(`/missing-records/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+export const deleteMissingRecord = (id: string) =>
+  request<unknown>(`/missing-records/${id}`, { method: "DELETE" });
+export const requestMissingRecords = (caseId: string) =>
+  post<{ requested: number }>(`/cases/${caseId}/missing-records/request`);
+export const fetchCaseEmails = (caseId: string) =>
+  request<EmailLogEntry[]>(`/cases/${caseId}/emails`);
+
+// Leads, settings, templates, logs, reports.
+export const submitLead = (input: Record<string, string>) => post<{ ok: true }>(`/leads`, input);
+export const fetchLeads = (params: { page?: number; status?: string; search?: string } = {}) => {
+  const qs = new URLSearchParams();
+  if (params.page) qs.set("page", String(params.page));
+  if (params.status) qs.set("status", params.status);
+  if (params.search) qs.set("search", params.search);
+  return request<Paginated<Lead>>(`/admin/leads?${qs.toString()}`);
+};
+export const addLead = (input: Record<string, string>) => post<Lead>(`/admin/leads`, input);
+export const updateLead = (id: string, input: Partial<Pick<Lead, "status" | "notes" | "source">>) =>
+  request<Lead>(`/admin/leads/${id}`, { method: "PATCH", body: JSON.stringify(input) });
+export const convertLead = (id: string) =>
+  post<{ id: string; name: string }>(`/admin/leads/${id}/convert`);
+
+export const fetchSettings = () => request<PortalSettings>(`/admin/settings`);
+export const updateSettings = (input: Partial<PortalSettings>) =>
+  request<PortalSettings>(`/admin/settings`, { method: "PUT", body: JSON.stringify(input) });
+export const fetchEmailTemplates = () => request<EmailTemplate[]>(`/admin/email-templates`);
+export const updateEmailTemplate = (key: string, input: { subject: string; body: string }) =>
+  request<EmailTemplate[]>(`/admin/email-templates/${key}`, {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
+export const resetEmailTemplate = (key: string) =>
+  request<EmailTemplate[]>(`/admin/email-templates/${key}`, { method: "DELETE" });
+export const fetchAuditLog = (page = 1, action?: string) =>
+  request<Paginated<AuditEntry>>(
+    `/admin/audit-log?page=${page}&pageSize=50${action ? `&action=${encodeURIComponent(action)}` : ""}`,
+  );
+export const fetchEmailLog = (page = 1) =>
+  request<Paginated<EmailLogEntry>>(`/admin/email-log?page=${page}&pageSize=50`);
+export const fetchReports = () => request<Reports>(`/admin/reports`);

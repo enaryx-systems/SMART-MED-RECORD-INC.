@@ -12,9 +12,14 @@ import { DocumentList } from "@/components/portal/document-list";
 import { CaseTimeline } from "@/components/portal/case-timeline";
 import { InvoiceTable } from "@/components/portal/invoice-table";
 import { InvoiceDetailModal } from "@/components/portal/invoice-detail-modal";
+import { ServicesPanel } from "@/components/portal/services-panel";
+import { EstimateApproval } from "@/components/portal/estimate-card";
+import { MissingRecordsCard } from "@/components/portal/missing-records-card";
+import { mmrHref } from "@/lib/auth/role-routes";
+import Link from "next/link";
 import type { Invoice } from "@/lib/types/portal";
 
-const TERMINAL = new Set(["DELIVERED", "CANCELED"]);
+const TERMINAL = new Set(["CLOSED", "CANCELED"]);
 
 export default function ClientCaseDetailPage() {
   const params = useParams<{ id: string }>();
@@ -45,11 +50,28 @@ export default function ClientCaseDetailPage() {
     <div className="space-y-6">
       <PageHeader
         title="Case detail"
-        description="Track documents, delivery, and billing for this matter."
+        description="Everything about this matter in one place — approve, follow progress, read and download each service."
+        actions={
+          data.mmrPageCount > 0 ? (
+            <Link
+              href={mmrHref(caseId)}
+              className="rounded-lg border-2 border-pine/25 bg-white px-4 py-2 text-sm font-semibold text-pine hover:bg-mint/60"
+            >
+              Merged records ({data.mmrPageCount} pages)
+            </Link>
+          ) : undefined
+        }
       />
+      <CaseProgressCard
+        status={data.status}
+        statusBeforeHold={data.statusBeforeHold}
+        onHoldReason={data.onHoldReason}
+      />
+      <EstimateApproval data={data} />
+      <ServicesPanel data={data} mode="client" />
+      <MissingRecordsCard caseId={caseId} mode="client" />
       <CaseOverview data={data} />
       <CaseSummaryCard caseId={caseId} />
-      <CaseProgressCard status={data.status} />
       <DocumentList
         caseId={caseId}
         canUpload={!TERMINAL.has(data.status)}

@@ -11,7 +11,6 @@ import {
   fetchInvoices,
   fetchReviewers,
   markInvoicePaid,
-  updateCaseStatus,
 } from "@/lib/api/client";
 import { PageHeader } from "@/components/portal/page-header";
 import { CaseOverview } from "@/components/portal/case-overview";
@@ -26,7 +25,12 @@ import { ConfirmModal } from "@/components/portal/confirm-modal";
 import { Button } from "@/components/portal/button";
 import { Dropdown } from "@/components/portal/dropdown";
 import { TextInput } from "@/components/portal/text-input";
-import { CASE_STATUSES, STATUS_LABEL, type CaseStatus, type Invoice } from "@/lib/types/portal";
+import type { Invoice } from "@/lib/types/portal";
+import { ServicesPanel } from "@/components/portal/services-panel";
+import { EstimateApproval, EstimateBuilder } from "@/components/portal/estimate-card";
+import { CaseActionsCard } from "@/components/portal/case-actions-card";
+import { MissingRecordsCard } from "@/components/portal/missing-records-card";
+import { CaseEmailLog } from "@/components/portal/case-email-log";
 
 export default function AdminCaseDetailPage() {
   const params = useParams<{ id: string }>();
@@ -61,11 +65,6 @@ export default function AdminCaseDetailPage() {
     queryClient.invalidateQueries({ queryKey: ["invoices", "case", caseId] });
     queryClient.invalidateQueries({ queryKey: ["case-events", caseId] });
   }
-
-  const statusMutation = useMutation({
-    mutationFn: (status: string) => updateCaseStatus(caseId, status as CaseStatus),
-    onSuccess: invalidateCase,
-  });
 
   const assignMutation = useMutation({
     mutationFn: (reviewerId: string) => assignCase(caseId, reviewerId || null),
@@ -127,23 +126,24 @@ export default function AdminCaseDetailPage() {
         title="Case workspace"
         description="Full control over status, assignment, and delivery."
       />
+      <CaseProgressCard
+        status={data.status}
+        statusBeforeHold={data.statusBeforeHold}
+        onHoldReason={data.onHoldReason}
+      />
+      <CaseActionsCard data={data} />
+      {["RECORDS_RECEIVED", "AWAITING_APPROVAL"].includes(data.status) && (
+        <EstimateBuilder data={data} />
+      )}
+      <EstimateApproval data={data} onBehalf />
+      <ServicesPanel data={data} mode="admin" />
+      <MissingRecordsCard caseId={caseId} mode="admin" />
       <CaseOverview data={data} showOrganization showAssignee showTracker />
-      <CaseTrackerCard data={data} />
-      <CaseSummaryCard caseId={caseId} canGenerate />
-      <CaseProgressCard status={data.status} />
-
-      <div className="grid gap-6 sm:grid-cols-2">
-        <div className="rounded-2xl border-[1.5px] border-pine/30 bg-white p-6 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]">
-          <h3 className="mb-3 text-xs font-bold uppercase tracking-wide text-emerald">Status</h3>
-          <Dropdown
-            value={data.status}
-            onChange={(v) => statusMutation.mutate(v)}
-            options={CASE_STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] }))}
-          />
-        </div>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <CaseTrackerCard data={data} />
         <div className="rounded-2xl border-[1.5px] border-pine/30 bg-white p-6 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]">
           <h3 className="mb-3 text-xs font-bold uppercase tracking-wide text-emerald">
-            Assigned reviewer
+            Case-level reviewer (legacy)
           </h3>
           <Dropdown
             value={data.assignedReviewerId ?? ""}
@@ -153,8 +153,13 @@ export default function AdminCaseDetailPage() {
               ...(reviewers ?? []).map((r) => ({ value: r.id, label: r.name })),
             ]}
           />
+          <p className="mt-2 text-[11px] text-ink/50">
+            Per-service assignment above is the primary flow; this keeps older cases visible to a
+            reviewer.
+          </p>
         </div>
       </div>
+      <CaseSummaryCard caseId={caseId} canGenerate />
 
       <DocumentList
         caseId={caseId}
@@ -224,6 +229,7 @@ export default function AdminCaseDetailPage() {
         />
       </div>
 
+      <CaseEmailLog caseId={caseId} />
       <CaseTimeline caseId={caseId} />
 
       <InvoiceDetailModal

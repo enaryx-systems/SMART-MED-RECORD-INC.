@@ -5,8 +5,13 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import {
   Banknote,
+  BarChart3,
   Building2,
   ChevronDown,
+  ClipboardCheck,
+  PenLine,
+  Settings,
+  Table2,
   FilePlus2,
   FileText,
   FolderOpen,
@@ -50,6 +55,8 @@ const CLIENT_NAV: NavItem[] = [
     icon: FolderOpen,
     children: [
       { label: "All Cases", href: "/portal/cases" },
+      { label: "Awaiting My Approval", href: "/portal/cases?status=AWAITING_APPROVAL" },
+      { label: "In Progress", href: "/portal/cases?status=IN_PROCESSING,UNDER_REVIEW,FINAL_AUDIT" },
       { label: "On Hold", href: "/portal/cases?status=ON_HOLD" },
       { label: "Canceled", href: "/portal/cases?status=CANCELED" },
       { label: "Delivered", href: "/portal/cases?status=DELIVERED" },
@@ -67,18 +74,58 @@ const CLIENT_NAV: NavItem[] = [
 
 const ADMIN_NAV: NavItem[] = [
   { label: "Dashboard", icon: LayoutDashboard, href: "/portal/admin/dashboard" },
+  {
+    label: "Operations",
+    icon: Table2,
+    children: [
+      { label: "Case Tracker", href: "/portal/admin/tracker" },
+      { label: "Case Queue", href: "/portal/admin/cases" },
+      { label: "Workload Board", href: "/portal/admin/workload" },
+      { label: "Leads", href: "/portal/admin/leads" },
+    ],
+  },
+  {
+    label: "Production",
+    icon: PenLine,
+    children: [
+      { label: "Production Queue", href: "/portal/work" },
+      { label: "MD Review Queue", href: "/portal/reviewer/queue" },
+      { label: "Final Audit Queue", href: "/portal/audit" },
+    ],
+  },
   { label: "Organizations", icon: Building2, href: "/portal/admin/organizations" },
-  { label: "Case Queue", icon: FolderOpen, href: "/portal/admin/cases" },
-  { label: "Reviewer Queue", icon: ListChecks, href: "/portal/reviewer/cases" },
   { label: "Users", icon: Users, href: "/portal/admin/users" },
-  { label: "Search", icon: Search, href: "/portal/search" },
   { label: "Billing", icon: Receipt, href: "/portal/admin/billing" },
+  { label: "Reports", icon: BarChart3, href: "/portal/admin/reports" },
+  {
+    label: "Admin",
+    icon: Settings,
+    children: [
+      { label: "Rates & SLA", href: "/portal/admin/settings" },
+      { label: "Email Templates", href: "/portal/admin/emails" },
+      { label: "Audit Log", href: "/portal/admin/audit" },
+    ],
+  },
+  { label: "Search", icon: Search, href: "/portal/search" },
+  { label: "Support", icon: LifeBuoy, href: "/portal/support" },
+];
+
+const PRODUCER_NAV: NavItem[] = [
+  { label: "My Queue", icon: PenLine, href: "/portal/work" },
+  { label: "Search", icon: Search, href: "/portal/search" },
+  { label: "Support", icon: LifeBuoy, href: "/portal/support" },
+];
+
+const AUDITOR_NAV: NavItem[] = [
+  { label: "Final Audit Queue", icon: ClipboardCheck, href: "/portal/audit" },
+  { label: "Search", icon: Search, href: "/portal/search" },
   { label: "Support", icon: LifeBuoy, href: "/portal/support" },
 ];
 
 const REVIEWER_NAV: NavItem[] = [
   { label: "Dashboard", icon: LayoutDashboard, href: "/portal/reviewer/dashboard" },
-  { label: "My Queue", icon: ListChecks, href: "/portal/reviewer/cases" },
+  { label: "MD Review Queue", icon: ListChecks, href: "/portal/reviewer/queue" },
+  { label: "My Cases", icon: FolderOpen, href: "/portal/reviewer/cases" },
   { label: "Search", icon: Search, href: "/portal/search" },
   { label: "Support", icon: LifeBuoy, href: "/portal/support" },
 ];
@@ -93,8 +140,12 @@ function navFor(role: Role): NavItem[] {
   switch (role) {
     case "ADMIN":
       return ADMIN_NAV;
+    case "PRODUCER":
+      return PRODUCER_NAV;
     case "REVIEWER":
       return REVIEWER_NAV;
+    case "AUDITOR":
+      return AUDITOR_NAV;
     case "BILLING":
       return BILLING_NAV;
     case "CLIENT":
@@ -118,6 +169,18 @@ export function PortalSidebar({ role }: { role: Role }) {
   const [open, setOpen] = useState<Record<string, boolean>>({
     "Add Records": false,
     Cases: pathname.startsWith("/portal/cases"),
+    Operations: [
+      "/portal/admin/tracker",
+      "/portal/admin/cases",
+      "/portal/admin/workload",
+      "/portal/admin/leads",
+    ].some((p) => pathname.startsWith(p)),
+    Production: ["/portal/work", "/portal/reviewer/queue", "/portal/audit"].some((p) =>
+      pathname.startsWith(p),
+    ),
+    Admin: ["/portal/admin/settings", "/portal/admin/emails", "/portal/admin/audit"].some((p) =>
+      pathname.startsWith(p),
+    ),
   });
   const dispatch = useAppDispatch();
   const expandedView = useAppSelector((state) => state.ui.sidebarOpen);

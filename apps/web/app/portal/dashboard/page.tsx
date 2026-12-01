@@ -6,7 +6,13 @@ import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { fetchCaseStats } from "@/lib/api/client";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
-import { CASE_STATUSES, STATUS_COLOR, STATUS_LABEL, type CaseStatus } from "@/lib/types/portal";
+import {
+  CASE_STATUSES,
+  OPEN_CASE_STATUSES,
+  STATUS_COLOR,
+  STATUS_LABEL,
+  type CaseStatus,
+} from "@/lib/types/portal";
 import { DonutChart } from "@/components/portal/donut-chart";
 import { BarChart } from "@/components/portal/bar-chart";
 import { StatCard } from "@/components/portal/stat-card";
@@ -29,8 +35,9 @@ export default function PortalDashboardPage() {
     color: STATUS_COLOR[status],
   }));
 
-  const active =
-    (data?.counts.NEW ?? 0) + (data?.counts.IN_PROGRESS ?? 0) + (data?.counts.ON_HOLD ?? 0);
+  const c = data?.counts;
+  const active = OPEN_CASE_STATUSES.reduce((sum, s) => sum + (c?.[s] ?? 0), 0);
+  const awaitingYou = c?.AWAITING_APPROVAL ?? 0;
 
   return (
     <div className="space-y-8">
@@ -62,12 +69,16 @@ export default function PortalDashboardPage() {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard label="Total cases" value={data?.total ?? 0} color="#00453A" />
         <StatCard label="Active" value={active} color="#00856F" />
+        <Link href="/portal/cases?status=AWAITING_APPROVAL">
+          <StatCard label="Awaiting your approval" value={awaitingYou} color="#C79A3F" />
+        </Link>
         <StatCard
-          label="Awaiting delivery"
-          value={data?.counts.AWAITING_DELIVERY ?? 0}
-          color="#4FB39E"
+          label="Delivered"
+          value={
+            (c?.DELIVERED ?? 0) + (c?.FOLLOW_UP ?? 0) + (c?.PAYMENT_PENDING ?? 0) + (c?.CLOSED ?? 0)
+          }
+          color="#8A6425"
         />
-        <StatCard label="Delivered" value={data?.counts.DELIVERED ?? 0} color="#8A6425" />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">

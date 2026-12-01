@@ -6,9 +6,9 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Bell, Clock, FilePlus2 } from "lucide-react";
 import { fetchCases } from "@/lib/api/client";
 import { getDueUrgency, type DueUrgency } from "@/lib/utils/due-urgency";
-import type { Case, CaseStatus } from "@/lib/types/portal";
+import { OPEN_CASE_STATUSES, type Case } from "@/lib/types/portal";
 
-const OPEN_STATUSES: CaseStatus[] = ["NEW", "IN_PROGRESS", "ON_HOLD", "AWAITING_DELIVERY"];
+const OPEN_STATUSES = OPEN_CASE_STATUSES;
 const REFRESH_MS = 60_000;
 
 // Both lists are self-clearing rather than needing a persisted read/unread
@@ -31,7 +31,8 @@ export function NotificationBell() {
 
   const { data: newCasesPage } = useQuery({
     queryKey: ["notifications", "new-cases"],
-    queryFn: () => fetchCases({ status: "NEW", sortBy: "createdAt", sortDir: "desc", pageSize: 8 }),
+    queryFn: () =>
+      fetchCases({ status: "RECORDS_RECEIVED", sortBy: "createdAt", sortDir: "desc", pageSize: 8 }),
     refetchInterval: REFRESH_MS,
   });
 

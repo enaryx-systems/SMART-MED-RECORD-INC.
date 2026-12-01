@@ -39,7 +39,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = await getAuthToken();
   const headers = new Headers(init.headers);
   const isFormData = init.body instanceof FormData;
@@ -167,13 +167,6 @@ export function updateCase(id: string, input: CaseInput) {
 
 export function submitCase(id: string) {
   return request<Case>(`/cases/${id}/submit`, { method: "POST" });
-}
-
-export function updateCaseStatus(id: string, status: CaseStatus) {
-  return request<Case>(`/cases/${id}/status`, {
-    method: "PATCH",
-    body: JSON.stringify({ status }),
-  });
 }
 
 export interface CaseTrackerInput {

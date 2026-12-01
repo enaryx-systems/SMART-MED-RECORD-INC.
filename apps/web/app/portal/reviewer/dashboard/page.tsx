@@ -24,8 +24,8 @@ export default function ReviewerDashboardPage() {
     color: STATUS_COLOR[status],
   }));
 
-  const active =
-    (data?.counts.IN_PROGRESS ?? 0) + (data?.counts.NEW ?? 0) + (data?.counts.ON_HOLD ?? 0);
+  const c = data?.counts;
+  const active = (c?.IN_PROCESSING ?? 0) + (c?.UNDER_REVIEW ?? 0) + (c?.ON_HOLD ?? 0);
 
   return (
     <div className="space-y-8">
@@ -44,12 +44,8 @@ export default function ReviewerDashboardPage() {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard label="Assigned to me" value={data?.total ?? 0} color="#00453A" />
         <StatCard label="In progress" value={active} color="#00856F" />
-        <StatCard
-          label="Awaiting delivery"
-          value={data?.counts.AWAITING_DELIVERY ?? 0}
-          color="#4FB39E"
-        />
-        <StatCard label="Delivered" value={data?.counts.DELIVERED ?? 0} color="#8A6425" />
+        <StatCard label="Final audit" value={c?.FINAL_AUDIT ?? 0} color="#4FB39E" />
+        <StatCard label="Delivered" value={c?.DELIVERED ?? 0} color="#8A6425" />
       </div>
 
       <div className="rounded-2xl border-[1.5px] border-pine/30 bg-white p-6 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]">

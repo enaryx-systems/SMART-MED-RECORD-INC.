@@ -7,7 +7,14 @@ export interface DueUrgency {
   label: string;
 }
 
-const RESOLVED_STATUSES = new Set<CaseStatus>(["DELIVERED", "CANCELED"]);
+const RESOLVED_STATUSES = new Set<CaseStatus>([
+  "DRAFT",
+  "DELIVERED",
+  "FOLLOW_UP",
+  "PAYMENT_PENDING",
+  "CLOSED",
+  "CANCELED",
+]);
 
 function dayDiff(dueAt: Date, now: Date) {
   const msPerDay = 1000 * 60 * 60 * 24;

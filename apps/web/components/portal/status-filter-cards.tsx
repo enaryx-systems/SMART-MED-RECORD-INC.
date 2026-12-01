@@ -1,13 +1,20 @@
 import Link from "next/link";
 import {
+  Archive,
+  BadgeCheck,
   Ban,
+  Calculator,
   CheckCircle2,
+  ClipboardCheck,
+  Clock,
   FileEdit,
+  FileSearch,
   Inbox,
   LayoutGrid,
   Loader,
   PauseCircle,
-  Truck,
+  Receipt,
+  UserCheck,
 } from "lucide-react";
 import {
   CASE_STATUSES,
@@ -19,11 +26,18 @@ import {
 
 const STATUS_ICON: Record<CaseStatus, React.ComponentType<{ size?: number }>> = {
   DRAFT: FileEdit,
-  NEW: Inbox,
-  IN_PROGRESS: Loader,
-  ON_HOLD: PauseCircle,
-  AWAITING_DELIVERY: Truck,
+  RECORDS_REQUESTED: Clock,
+  RECORDS_RECEIVED: Inbox,
+  AWAITING_APPROVAL: Calculator,
+  APPROVED_ASSIGNED: UserCheck,
+  IN_PROCESSING: Loader,
+  UNDER_REVIEW: FileSearch,
+  FINAL_AUDIT: ClipboardCheck,
   DELIVERED: CheckCircle2,
+  FOLLOW_UP: BadgeCheck,
+  PAYMENT_PENDING: Receipt,
+  CLOSED: Archive,
+  ON_HOLD: PauseCircle,
   CANCELED: Ban,
 };
 

@@ -2,7 +2,20 @@
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ClipboardEdit, FilePenLine, FileUp, MessageSquare, Receipt, UserCog } from "lucide-react";
+import {
+  BadgeCheck,
+  Calculator,
+  ClipboardEdit,
+  FilePenLine,
+  FileUp,
+  Layers,
+  Mail,
+  MessageSquare,
+  PackageCheck,
+  Receipt,
+  RotateCcw,
+  UserCog,
+} from "lucide-react";
 import { addCaseComment, fetchCaseEvents } from "@/lib/api/client";
 import type { CaseEventType } from "@/lib/types/portal";
 
@@ -14,6 +27,12 @@ const ICONS: Record<CaseEventType, React.ComponentType<{ size?: number; classNam
   INVOICE_ISSUED: Receipt,
   INVOICE_PAID: Receipt,
   INVOICE_UPDATED: FilePenLine,
+  ESTIMATE_SENT: Calculator,
+  APPROVAL: BadgeCheck,
+  LINE_STATUS: Layers,
+  RELEASE: PackageCheck,
+  REVISION: RotateCcw,
+  EMAIL_SENT: Mail,
 };
 
 function formatDateTime(iso: string) {
