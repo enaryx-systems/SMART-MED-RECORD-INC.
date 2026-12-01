@@ -12,7 +12,7 @@ import { PrismaService } from "../../common/prisma/prisma.service";
 import { AiSummaryService } from "./ai-summary.service";
 import { AiSearchService } from "./ai-search.service";
 
-@Roles(Role.CLIENT, Role.ADMIN, Role.REVIEWER)
+@Roles(Role.CLIENT, Role.ADMIN, Role.PRODUCER, Role.REVIEWER, Role.AUDITOR)
 @Controller("cases/:caseId")
 export class AiController {
   constructor(
@@ -22,7 +22,7 @@ export class AiController {
     private summaryService: AiSummaryService,
   ) {}
 
-  @Roles(Role.ADMIN, Role.REVIEWER)
+  @Roles(Role.ADMIN, Role.PRODUCER, Role.REVIEWER)
   @Post("documents/:documentId/extract")
   async extract(
     @CurrentUser() user: AuthUser,
@@ -52,7 +52,7 @@ export class AiController {
     return this.prisma.documentExtraction.findUnique({ where: { documentId } });
   }
 
-  @Roles(Role.ADMIN, Role.REVIEWER)
+  @Roles(Role.ADMIN, Role.PRODUCER, Role.REVIEWER)
   @Post("summary")
   async generateSummary(@CurrentUser() user: AuthUser, @Param("caseId") caseId: string) {
     await this.casesService.findOne(user, caseId);
@@ -66,7 +66,7 @@ export class AiController {
   }
 }
 
-@Roles(Role.CLIENT, Role.ADMIN, Role.REVIEWER)
+@Roles(Role.CLIENT, Role.ADMIN, Role.PRODUCER, Role.REVIEWER, Role.AUDITOR)
 @Controller("search")
 export class SearchController {
   constructor(private searchService: AiSearchService) {}

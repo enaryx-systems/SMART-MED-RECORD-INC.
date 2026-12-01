@@ -3,7 +3,6 @@ import { Role } from "@prisma/client";
 import { CasesService, type ListCasesQuery } from "./cases.service";
 import { CreateCaseDto } from "./dto/create-case.dto";
 import { UpdateCaseDto } from "./dto/update-case.dto";
-import { UpdateCaseStatusDto } from "./dto/update-case-status.dto";
 import { AssignCaseDto } from "./dto/assign-case.dto";
 import { CreateCaseEventDto } from "./dto/create-case-event.dto";
 import { UpdateCaseTrackerDto } from "./dto/update-case-tracker.dto";
@@ -15,19 +14,19 @@ import type { AuthUser } from "../../common/auth/auth-user";
 export class CasesController {
   constructor(private casesService: CasesService) {}
 
-  @Roles(Role.CLIENT, Role.ADMIN, Role.REVIEWER)
+  @Roles(Role.CLIENT, Role.ADMIN, Role.PRODUCER, Role.REVIEWER, Role.AUDITOR)
   @Get()
   list(@CurrentUser() user: AuthUser, @Query() query: ListCasesQuery) {
     return this.casesService.list(user, query);
   }
 
-  @Roles(Role.CLIENT, Role.ADMIN, Role.REVIEWER)
+  @Roles(Role.CLIENT, Role.ADMIN, Role.PRODUCER, Role.REVIEWER, Role.AUDITOR)
   @Get("stats")
   stats(@CurrentUser() user: AuthUser, @Query("organizationId") organizationId?: string) {
     return this.casesService.stats(user, organizationId);
   }
 
-  @Roles(Role.CLIENT, Role.ADMIN, Role.REVIEWER)
+  @Roles(Role.CLIENT, Role.ADMIN, Role.PRODUCER, Role.REVIEWER, Role.AUDITOR)
   @Get(":id")
   findOne(@CurrentUser() user: AuthUser, @Param("id") id: string) {
     return this.casesService.findOne(user, id);
@@ -43,22 +42,6 @@ export class CasesController {
   @Patch(":id")
   update(@CurrentUser() user: AuthUser, @Param("id") id: string, @Body() dto: UpdateCaseDto) {
     return this.casesService.update(user, id, dto);
-  }
-
-  @Roles(Role.CLIENT)
-  @Post(":id/submit")
-  submit(@CurrentUser() user: AuthUser, @Param("id") id: string) {
-    return this.casesService.submit(user, id);
-  }
-
-  @Roles(Role.ADMIN, Role.REVIEWER)
-  @Patch(":id/status")
-  updateStatus(
-    @CurrentUser() user: AuthUser,
-    @Param("id") id: string,
-    @Body() dto: UpdateCaseStatusDto,
-  ) {
-    return this.casesService.updateStatus(user, id, dto);
   }
 
   @Roles(Role.ADMIN)
@@ -77,13 +60,13 @@ export class CasesController {
     return this.casesService.updateTracker(user, id, dto);
   }
 
-  @Roles(Role.CLIENT, Role.ADMIN, Role.REVIEWER)
+  @Roles(Role.CLIENT, Role.ADMIN, Role.PRODUCER, Role.REVIEWER, Role.AUDITOR)
   @Get(":id/events")
   listEvents(@CurrentUser() user: AuthUser, @Param("id") id: string) {
     return this.casesService.listEvents(user, id);
   }
 
-  @Roles(Role.CLIENT, Role.ADMIN, Role.REVIEWER)
+  @Roles(Role.CLIENT, Role.ADMIN, Role.PRODUCER, Role.REVIEWER, Role.AUDITOR)
   @Post(":id/events")
   addEvent(
     @CurrentUser() user: AuthUser,

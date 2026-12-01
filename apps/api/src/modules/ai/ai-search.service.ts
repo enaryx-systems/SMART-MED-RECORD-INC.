@@ -105,14 +105,39 @@ export class AiSearchService {
     ]);
   }
 
-  private scopeFilter(user: AuthUser) {
+  private scopeFilter(user: AuthUser, staffCaseIds: string[] | null) {
     if (user.role === Role.CLIENT) {
       return { must: [{ key: "organizationId", match: { value: user.organizationId } }] };
     }
-    if (user.role === Role.REVIEWER) {
-      return { must: [{ key: "assignedReviewerId", match: { value: user.id } }] };
+    if (staffCaseIds) {
+      return {
+        must: [
+          { key: "caseId", match: { any: staffCaseIds.length ? staffCaseIds : ["__none__"] } },
+        ],
+      };
     }
     return undefined; // ADMIN sees everything; BILLING never reaches this (blocked at the controller)
+  }
+
+  /** Cases a producer/reviewer/auditor is assigned to (any order line, or legacy reviewer). */
+  private async staffCaseIds(user: AuthUser): Promise<string[] | null> {
+    if (user.role === Role.CLIENT || user.role === Role.ADMIN) return null;
+    const cases = await this.prisma.case.findMany({
+      where: {
+        OR: [
+          { assignedReviewerId: user.id },
+          {
+            lines: {
+              some: {
+                OR: [{ producerId: user.id }, { reviewerId: user.id }, { auditorId: user.id }],
+              },
+            },
+          },
+        ],
+      },
+      select: { id: true },
+    });
+    return cases.map((c) => c.id);
   }
 
   async search(user: AuthUser, query: string, caseId?: string) {
@@ -122,7 +147,9 @@ export class AiSearchService {
     const embedding = await openai.embeddings.create({ model: EMBEDDING_MODEL, input: query });
     const vector = embedding.data[0].embedding;
 
-    const scopeFilter = this.scopeFilter(user);
+    const staffCaseIds = await this.staffCaseIds(user);
+    const allowedCases = staffCaseIds ? new Set(staffCaseIds) : null;
+    const scopeFilter = this.scopeFilter(user, staffCaseIds);
     const must = [
       ...(scopeFilter?.must ?? []),
       ...(caseId ? [{ key: "caseId", match: { value: caseId } }] : []),
@@ -141,8 +168,8 @@ export class AiSearchService {
       // Qdrant's filter is a performance optimization, not the authorization
       // boundary, mirroring how payment-gated downloads are enforced.
       if (user.role === Role.CLIENT) return payload.organizationId === user.organizationId;
-      if (user.role === Role.REVIEWER) return payload.assignedReviewerId === user.id;
-      return true;
+      if (allowedCases) return allowedCases.has(payload.caseId);
+      return user.role === Role.ADMIN;
     });
 
     const documentIds = points.map((p) => (p.payload as unknown as ChunkPayload).documentId);

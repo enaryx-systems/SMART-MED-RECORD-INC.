@@ -9,7 +9,9 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "prisma db seed",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test": "node --require ts-node/register/transpile-only --test test/*.test.ts",
+    "test:exports": "node --require ts-node/register/transpile-only test/exports.smoke.ts"
   },
   "prisma": {
     "seed": "ts-node --transpile-only prisma/seed.ts"
@@ -33,9 +35,12 @@
     "bullmq": "^6.2.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.1",
+    "docx": "^9.16.2",
+    "exceljs": "^4.4.0",
     "ioredis": "^6.0.0",
     "multer": "^2.2.0",
     "openai": "^7.5.0",
+    "pdf-lib": "^1.17.1",
     "pdf-parse": "^2.4.5",
     "puppeteer": "^25.8.0",
     "reflect-metadata": "^0.2.2",

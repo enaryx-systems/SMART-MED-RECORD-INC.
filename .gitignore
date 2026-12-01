@@ -41,3 +41,10 @@ Thumbs.db
 .vercel
 .env.local
 .env*.local
+
+# Real sample deliverables (contain PHI) — reference only, never commit or deploy.
+/Smart Med Records - All Uploaded Files (PDF)/
+/templates/samples/
+
+# export smoke-test output
+apps/api/.smoke-out/

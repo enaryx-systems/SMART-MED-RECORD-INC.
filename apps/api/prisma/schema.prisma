@@ -12,21 +12,69 @@ enum OrgKind {
   CLIENT_FIRM
 }
 
+// ADMIN doubles as the spec's Case Coordinator and Super Admin. PRODUCER,
+// REVIEWER and AUDITOR are the three independent SOP checkpoints on each
+// order line (separation of duties).
 enum Role {
   CLIENT
   ADMIN
+  PRODUCER
   REVIEWER
+  AUDITOR
   BILLING
 }
 
+// SOP section 7 lifecycle. DRAFT is the client's unsubmitted order;
+// CANCELED is terminal. Transitions live in modules/workflow/case-workflow.ts.
 enum CaseStatus {
   DRAFT
-  NEW
-  IN_PROGRESS
-  ON_HOLD
-  AWAITING_DELIVERY
+  RECORDS_REQUESTED
+  RECORDS_RECEIVED
+  AWAITING_APPROVAL
+  APPROVED_ASSIGNED
+  IN_PROCESSING
+  UNDER_REVIEW
+  FINAL_AUDIT
   DELIVERED
+  FOLLOW_UP
+  PAYMENT_PENDING
+  CLOSED
+  ON_HOLD
   CANCELED
+}
+
+// Production status of one ordered service (order line).
+enum LineStatus {
+  NOT_STARTED
+  IN_PRODUCTION
+  UNDER_REVIEW
+  RETURNED
+  FINAL_AUDIT
+  RELEASED
+  REVISION_REQUESTED
+  NEEDS_UPDATE
+}
+
+enum Certainty {
+  CONFIRMATORY
+  PROBABLE
+}
+
+enum CommentType {
+  COMMENT
+  CONTRADICTION
+  DISCREPANCY
+  MISSING_RECORD
+  CLARIFICATION
+  ILLEGIBLE
+  REVISION_REQUEST
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  CONVERTED
+  LOST
 }
 
 enum CaseType {
@@ -91,6 +139,12 @@ enum CaseEventType {
   INVOICE_ISSUED
   INVOICE_PAID
   INVOICE_UPDATED
+  ESTIMATE_SENT
+  APPROVAL
+  LINE_STATUS
+  RELEASE
+  REVISION
+  EMAIL_SENT
 }
 
 enum InvoiceStatus {
@@ -109,89 +163,282 @@ model Organization {
 }
 
 model User {
-  id                String     @id @default(cuid())
-  email             String     @unique
-  clerkUserId       String     @unique
+  id                String       @id @default(cuid())
+  email             String       @unique
+  clerkUserId       String       @unique
   name              String
-  role              Role       @default(CLIENT)
-  isActive          Boolean    @default(true)
-  createdAt         DateTime   @default(now())
+  role              Role         @default(CLIENT)
+  isActive          Boolean      @default(true)
+  createdAt         DateTime     @default(now())
   organizationId    String
   organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  cases             Case[]     @relation("CaseOwner")
-  assignedCases     Case[]     @relation("CaseReviewer")
+  specialty         String?
+  cases             Case[]       @relation("CaseOwner")
+  assignedCases     Case[]       @relation("CaseReviewer")
+  producedLines     OrderLine[]  @relation("LineProducer")
+  reviewedLines     OrderLine[]  @relation("LineReviewer")
+  auditedLines      OrderLine[]  @relation("LineAuditor")
   uploadedDocuments Document[]
   caseEvents        CaseEvent[]
 }
 
 model Case {
-  id                  String        @id @default(cuid())
-  caseNumber          String        @unique
-  matterName          String
-  caseType            CaseType
-  attorneyName        String?
-  contactName         String?
-  contactEmail        String?
-  contactPhone        String?
-  caseOverview        String?       @db.Text
-  caseIssues          String?       @db.Text
-  specificInstructions String?      @db.Text
+  id                   String           @id @default(cuid())
+  caseNumber           String           @unique
+  matterName           String
+  caseType             CaseType
+  attorneyName         String?
+  contactName          String?
+  contactEmail         String?
+  contactPhone         String?
+  caseOverview         String?          @db.Text
+  caseIssues           String?          @db.Text
+  specificInstructions String?          @db.Text
   // Patient and incident details — drive deliverable headers, the pre/post
   // injury split, and Mr./Ms. in narrative products.
-  patientName         String?
-  patientDob          DateTime?     @db.Date
-  patientSex          PatientSex?
-  dateOfInjury        DateTime?     @db.Date
-  dateOfInjuryUnknown Boolean       @default(false)
-  incidentDescription String?       @db.Text
-  insuredName         String?
-  claimNumber         String?
+  patientName          String?
+  patientDob           DateTime?        @db.Date
+  patientSex           PatientSex?
+  dateOfInjury         DateTime?        @db.Date
+  dateOfInjuryUnknown  Boolean          @default(false)
+  incidentDescription  String?          @db.Text
+  insuredName          String?
+  claimNumber          String?
   // Ordered deliverables from the 18-service catalog. servicesDesired and
   // additionalServices are the legacy free-text lists, kept read-only for
   // cases created before the catalog existed.
-  services            ServiceCode[] @default([])
-  serviceOptions      Json?
-  servicesDesired     String[]      @default([])
-  additionalServices  String[]      @default([])
-  otherServicesNote   String?       @db.Text
-  deliverySpeed       DeliverySpeed @default(STANDARD)
-  pdfReference        Boolean       @default(false)
-  batesReference      Boolean       @default(false)
-  status              CaseStatus    @default(DRAFT)
+  services             ServiceCode[]    @default([])
+  serviceOptions       Json?
+  servicesDesired      String[]         @default([])
+  additionalServices   String[]         @default([])
+  otherServicesNote    String?          @db.Text
+  deliverySpeed        DeliverySpeed    @default(STANDARD)
+  pdfReference         Boolean          @default(false)
+  batesReference       Boolean          @default(false)
+  status               CaseStatus       @default(DRAFT)
   // Duplicate is a flag, not a status (the old tracker mixed the two).
-  isDuplicate         Boolean       @default(false)
+  isDuplicate          Boolean          @default(false)
   // Tracker hours are ranges ("18-20"); stored as low/high numbers.
-  estHoursLow         Decimal?      @db.Decimal(6, 2)
-  estHoursHigh        Decimal?      @db.Decimal(6, 2)
-  prodHours           Decimal?      @db.Decimal(6, 2)
-  dueAt               DateTime?
-  submittedAt         DateTime?
-  createdAt           DateTime      @default(now())
-  updatedAt           DateTime      @updatedAt
-  organizationId      String
-  organization        Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  ownerId             String
-  owner               User          @relation("CaseOwner", fields: [ownerId], references: [id], onDelete: Cascade)
-  assignedReviewerId  String?
-  assignedReviewer    User?         @relation("CaseReviewer", fields: [assignedReviewerId], references: [id])
-  documents           Document[]
-  events              CaseEvent[]
-  invoiceLineItem     InvoiceLineItem?
-  summary             CaseSummary?
+  estHoursLow          Decimal?         @db.Decimal(6, 2)
+  estHoursHigh         Decimal?         @db.Decimal(6, 2)
+  prodHours            Decimal?         @db.Decimal(6, 2)
+  onHoldReason         String?          @db.Text
+  statusBeforeHold     CaseStatus?
+  // Estimate (Indexing workbook calculator inputs) and the SOP control point:
+  // no processing until the client's approval is on record.
+  estimate             Json?
+  estimatePriceCents   Int?
+  estimateSentAt       DateTime?
+  estimatorId          String?
+  approvedAt           DateTime?
+  approvedById         String?
+  approvedIp           String?
+  declineReason        String?          @db.Text
+  deliveredAt          DateTime?
+  closedAt             DateTime?
+  // Merged Medical Records: one stamped PDF, pages numbered 001... (PDF REF).
+  mmrStorageKey        String?
+  mmrPageCount         Int              @default(0)
+  mmrGeneratedAt       DateTime?
+  dueAt                DateTime?
+  submittedAt          DateTime?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+  organizationId       String
+  organization         Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  ownerId              String
+  owner                User             @relation("CaseOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  assignedReviewerId   String?
+  assignedReviewer     User?            @relation("CaseReviewer", fields: [assignedReviewerId], references: [id])
+  documents            Document[]
+  events               CaseEvent[]
+  invoiceLineItem      InvoiceLineItem?
+  summary              CaseSummary?
+  lines                OrderLine[]
+  missingRecords       MissingRecord[]
+  emails               EmailLog[]
+}
+
+// One ordered service on a case. Each line is produced, reviewed and audited
+// by three different people and released on its own.
+model OrderLine {
+  id                String        @id @default(cuid())
+  caseId            String
+  case              Case          @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  service           ServiceCode
+  status            LineStatus    @default(NOT_STARTED)
+  producerId        String?
+  producer          User?         @relation("LineProducer", fields: [producerId], references: [id])
+  reviewerId        String?
+  reviewer          User?         @relation("LineReviewer", fields: [reviewerId], references: [id])
+  auditorId         String?
+  auditor           User?         @relation("LineAuditor", fields: [auditorId], references: [id])
+  sodOverrideReason String?       @db.Text
+  acknowledgedAt    DateTime?
+  estHoursLow       Decimal?      @db.Decimal(6, 2)
+  estHoursHigh      Decimal?      @db.Decimal(6, 2)
+  priceCents        Int?
+  currentVersion    Int           @default(0)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  deliverables      Deliverable[]
+  reviews           Review[]
+  qaChecklists      QaChecklist[]
+  revisions         Revision[]
+
+  @@unique([caseId, service])
+  @@index([producerId])
+  @@index([reviewerId])
+  @@index([auditorId])
+}
+
+// A version of a service's content. Released versions are locked; further
+// changes create the next version (SOP: only the approved version is released).
+model Deliverable {
+  id           String               @id @default(cuid())
+  orderLineId  String
+  orderLine    OrderLine            @relation(fields: [orderLineId], references: [id], onDelete: Cascade)
+  version      Int
+  content      Json
+  releasedAt   DateTime?
+  releasedById String?
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  comments     DeliverableComment[]
+
+  @@unique([orderLineId, version])
+}
+
+model DeliverableComment {
+  id                String      @id @default(cuid())
+  deliverableId     String
+  deliverable       Deliverable @relation(fields: [deliverableId], references: [id], onDelete: Cascade)
+  anchor            String?
+  type              CommentType @default(COMMENT)
+  text              String      @db.Text
+  authorId          String
+  internal          Boolean     @default(false)
+  exportAsRedItalic Boolean     @default(false)
+  resolved          Boolean     @default(false)
+  createdAt         DateTime    @default(now())
+}
+
+model Review {
+  id          String    @id @default(cuid())
+  orderLineId String
+  orderLine   OrderLine @relation(fields: [orderLineId], references: [id], onDelete: Cascade)
+  reviewerId  String
+  decision    String
+  notes       String?   @db.Text
+  createdAt   DateTime  @default(now())
+}
+
+model QaChecklist {
+  id          String    @id @default(cuid())
+  orderLineId String
+  orderLine   OrderLine @relation(fields: [orderLineId], references: [id], onDelete: Cascade)
+  auditorId   String
+  items       Json
+  passed      Boolean
+  createdAt   DateTime  @default(now())
+}
+
+model Revision {
+  id             String    @id @default(cuid())
+  orderLineId    String
+  orderLine      OrderLine @relation(fields: [orderLineId], references: [id], onDelete: Cascade)
+  requestedById  String
+  text           String    @db.Text
+  status         String    @default("OPEN")
+  createdVersion Int?
+  createdAt      DateTime  @default(now())
+}
+
+model MissingRecord {
+  id        String    @id @default(cuid())
+  caseId    String
+  case      Case      @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  period    String
+  provider  String?
+  needed    String    @db.Text
+  certainty Certainty @default(PROBABLE)
+  statement String?   @db.Text
+  pageRefs  Int[]     @default([])
+  status    String    @default("OPEN")
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+// Admin-edited overrides of the default email templates in code.
+model EmailTemplate {
+  key       String   @id
+  subject   String
+  body      String   @db.Text
+  updatedAt DateTime @updatedAt
+}
+
+// Every email sent on a case (SOP: every email is logged on the case). The
+// body is not stored, since templates can carry patient names.
+model EmailLog {
+  id          String   @id @default(cuid())
+  caseId      String?
+  case        Case?    @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  templateKey String
+  to          String
+  subject     String
+  status      String
+  createdAt   DateTime @default(now())
+}
+
+model Lead {
+  id           String     @id @default(cuid())
+  name         String
+  firm         String
+  email        String
+  phone        String?
+  practiceArea String?
+  caseVolume   String?
+  message      String?    @db.Text
+  source       String     @default("Website")
+  status       LeadStatus @default(NEW)
+  notes        String?    @db.Text
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+}
+
+// Who did what to which case, without payloads (no PHI in audit metadata).
+model AuditLog {
+  id             String   @id @default(cuid())
+  actorId        String?
+  organizationId String?
+  caseId         String?
+  action         String
+  target         String?
+  ip             String?
+  createdAt      DateTime @default(now())
+
+  @@index([caseId])
+  @@index([createdAt])
+}
+
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
 }
 
 model Document {
-  id           String       @id @default(cuid())
+  id           String              @id @default(cuid())
   caseId       String
-  case         Case         @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  case         Case                @relation(fields: [caseId], references: [id], onDelete: Cascade)
   fileName     String
   storageKey   String
   mimeType     String
   size         Int
-  kind         DocumentKind @default(CLIENT_UPLOAD)
+  kind         DocumentKind        @default(CLIENT_UPLOAD)
   uploadedById String
-  uploadedBy   User         @relation(fields: [uploadedById], references: [id])
-  createdAt    DateTime     @default(now())
+  uploadedBy   User                @relation(fields: [uploadedById], references: [id])
+  createdAt    DateTime            @default(now())
   extraction   DocumentExtraction?
   chunks       DocumentChunk[]
 }

@@ -38,7 +38,9 @@ const SELECT = {
 const ROLE_BY_LABEL: Record<string, Role> = {
   client: Role.CLIENT,
   admin: Role.ADMIN,
+  producer: Role.PRODUCER,
   reviewer: Role.REVIEWER,
+  auditor: Role.AUDITOR,
   billing: Role.BILLING,
 };
 

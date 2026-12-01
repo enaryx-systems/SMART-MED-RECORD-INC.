@@ -12,3 +12,9 @@ allowBuilds:
 auditConfig:
   ignoreGhsas:
     - GHSA-ggr8-5vv4-36mx
+
+# exceljs → archiver pulls old minimatch → brace-expansion with ReDoS advisories
+# (GHSA-qhr7-859c-m2p7, GHSA-6j4f-fj2g-mc7p). Force the patched lines.
+overrides:
+  "brace-expansion@<1.1.20": "1.1.20"
+  "brace-expansion@>=2.0.0 <2.1.6": "2.1.6"

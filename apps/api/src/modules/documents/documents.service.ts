@@ -11,8 +11,10 @@ import { DOCUMENT_PROCESSING_QUEUE } from "../../common/queue/queue.module";
 import { enqueueWithTimeout } from "../../common/queue/enqueue-with-timeout";
 import type { AuthUser } from "../../common/auth/auth-user";
 import { CasesService } from "../cases/cases.service";
+import { WorkflowService } from "../workflow/workflow.service";
 
-const TERMINAL_STATUSES = new Set(["DELIVERED", "CANCELED"]);
+// Records can still be added after delivery (additional records / revisions).
+const TERMINAL_STATUSES = new Set(["CLOSED", "CANCELED"]);
 const EXTRACTABLE_MIME_TYPES = new Set(["application/pdf"]);
 
 function isExtractable(mimeType: string) {
@@ -25,6 +27,7 @@ export class DocumentsService {
     private prisma: PrismaService,
     private casesService: CasesService,
     private storage: StorageService,
+    private workflow: WorkflowService,
     @InjectQueue(DOCUMENT_PROCESSING_QUEUE) private queue: Queue,
   ) {}
 
@@ -62,9 +65,7 @@ export class DocumentsService {
     }
 
     const kind: DocumentKind =
-      user.role === Role.ADMIN || user.role === Role.REVIEWER
-        ? DocumentKind.DELIVERABLE
-        : DocumentKind.CLIENT_UPLOAD;
+      user.role === Role.CLIENT ? DocumentKind.CLIENT_UPLOAD : DocumentKind.DELIVERABLE;
 
     const storageKey = `${caseId}/${randomUUID()}${path.extname(file.originalname)}`;
     await this.storage.upload(storageKey, file.buffer, file.mimetype);
@@ -103,6 +104,7 @@ export class DocumentsService {
       });
       await enqueueWithTimeout(this.queue, "extract-document", { documentId: doc.id });
     }
+    if (kind === DocumentKind.CLIENT_UPLOAD) await this.workflow.recordsUploaded(user, caseId);
 
     return doc;
   }

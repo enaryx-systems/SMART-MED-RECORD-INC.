@@ -15,7 +15,7 @@ export class OrganizationsController {
     return this.organizationsService.list(query);
   }
 
-  @Roles(Role.ADMIN, Role.REVIEWER, Role.BILLING)
+  @Roles(Role.ADMIN, Role.PRODUCER, Role.REVIEWER, Role.AUDITOR, Role.BILLING)
   @Get("options")
   listAll() {
     return this.organizationsService.listAll();

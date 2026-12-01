@@ -21,7 +21,7 @@ import { DocumentsService } from "./documents.service";
 // a storage key or a local filesystem path.
 const SAFE_ID = /^[a-zA-Z0-9_-]+$/;
 
-@Roles(Role.CLIENT, Role.ADMIN, Role.REVIEWER)
+@Roles(Role.CLIENT, Role.ADMIN, Role.PRODUCER, Role.REVIEWER, Role.AUDITOR)
 @Controller("cases/:caseId/documents")
 export class DocumentsController {
   constructor(private documentsService: DocumentsService) {}

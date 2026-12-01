@@ -6,26 +6,15 @@ import {
 } from "@nestjs/common";
 import { CaseStatus, CaseType, Prisma, Role } from "@prisma/client";
 import { PrismaService } from "../../common/prisma/prisma.service";
-import { EmailService } from "../../common/email/email.service";
 import type { AuthUser } from "../../common/auth/auth-user";
 import { parsePagination, parseSort, type PageQuery } from "../../common/pagination/pagination";
 import { CreateCaseDto } from "./dto/create-case.dto";
 import { UpdateCaseDto } from "./dto/update-case.dto";
-import { UpdateCaseStatusDto } from "./dto/update-case-status.dto";
 import { AssignCaseDto } from "./dto/assign-case.dto";
 import { CreateCaseEventDto } from "./dto/create-case-event.dto";
 import { UpdateCaseTrackerDto } from "./dto/update-case-tracker.dto";
-import { DOI_OPTIONAL_CASE_TYPES } from "./case-catalog";
 
-const ALL_STATUSES: CaseStatus[] = [
-  "DRAFT",
-  "NEW",
-  "IN_PROGRESS",
-  "ON_HOLD",
-  "AWAITING_DELIVERY",
-  "DELIVERED",
-  "CANCELED",
-];
+const ALL_STATUSES = Object.values(CaseStatus);
 
 const CASE_SORT_COLUMNS = ["createdAt", "caseNumber", "matterName", "status", "dueAt"] as const;
 
@@ -105,20 +94,27 @@ function parseIdList(raw: string | undefined): string[] {
 
 @Injectable()
 export class CasesService {
-  constructor(
-    private prisma: PrismaService,
-    private email: EmailService,
-  ) {}
+  constructor(private prisma: PrismaService) {}
 
-  private scopeFor(user: AuthUser) {
+  // Tenant / assignment scope applied to every case query. Staff see cases
+  // where they hold any role on any order line (plus the legacy case-level
+  // reviewer); BILLING has no case-content access (CLAUDE.md).
+  scopeFor(user: AuthUser): Prisma.CaseWhereInput {
     switch (user.role) {
       case Role.CLIENT:
         return { organizationId: user.organizationId };
+      case Role.PRODUCER:
+        return { lines: { some: { producerId: user.id } } };
+      case Role.AUDITOR:
+        return { lines: { some: { auditorId: user.id } } };
       case Role.REVIEWER:
-        return { assignedReviewerId: user.id };
+        return {
+          OR: [{ assignedReviewerId: user.id }, { lines: { some: { reviewerId: user.id } } }],
+        };
       case Role.ADMIN:
-      default:
         return {};
+      default:
+        return { id: "__none__" };
     }
   }
 
@@ -127,8 +123,7 @@ export class CasesService {
     const { column, dir } = parseSort(query, CASE_SORT_COLUMNS, "createdAt");
     const statuses = parseMultiValue<CaseStatus>(query.status, CASE_STATUS_VALUES);
     const caseTypes = parseMultiValue<CaseType>(query.caseType, CASE_TYPE_VALUES);
-    const where = {
-      ...this.scopeFor(user),
+    const filters: Prisma.CaseWhereInput = {
       ...(statuses.length === 1
         ? { status: statuses[0] }
         : statuses.length > 1
@@ -171,6 +166,8 @@ export class CasesService {
           }
         : {}),
     };
+    // AND keeps the scope's own OR (reviewers) separate from the search OR.
+    const where: Prisma.CaseWhereInput = { AND: [this.scopeFor(user), filters] };
 
     const [data, total] = await Promise.all([
       this.prisma.case.findMany({
@@ -182,6 +179,7 @@ export class CasesService {
           owner: { select: { name: true, email: true } },
           organization: { select: { id: true, name: true } },
           assignedReviewer: { select: { id: true, name: true } },
+          lines: { select: { id: true, service: true, status: true } },
         },
       }),
       this.prisma.case.count({ where }),
@@ -190,11 +188,8 @@ export class CasesService {
     return { data, total, page, pageSize };
   }
 
-  private statsScope(user: AuthUser, organizationId?: string) {
-    return {
-      ...this.scopeFor(user),
-      ...(organizationId ? { organizationId } : {}),
-    };
+  private statsScope(user: AuthUser, organizationId?: string): Prisma.CaseWhereInput {
+    return { AND: [this.scopeFor(user), organizationId ? { organizationId } : {}] };
   }
 
   async stats(user: AuthUser, organizationId?: string) {
@@ -278,11 +273,19 @@ export class CasesService {
 
   async findOne(user: AuthUser, id: string) {
     const found = await this.prisma.case.findFirst({
-      where: { id, ...this.scopeFor(user) },
+      where: { AND: [{ id }, this.scopeFor(user)] },
       include: {
         owner: { select: { name: true, email: true } },
         organization: { select: { id: true, name: true } },
         assignedReviewer: { select: { id: true, name: true } },
+        lines: {
+          orderBy: { createdAt: "asc" },
+          include: {
+            producer: { select: { id: true, name: true } },
+            reviewer: { select: { id: true, name: true } },
+            auditor: { select: { id: true, name: true } },
+          },
+        },
       },
     });
     if (!found) throw new NotFoundException("Case not found.");
@@ -299,58 +302,6 @@ export class CasesService {
       where: { id: found.id },
       data: caseFields(dto),
     });
-  }
-
-  async submit(user: AuthUser, id: string) {
-    const found = await this.findOne(user, id);
-    if (found.status !== "DRAFT") {
-      throw new ForbiddenException("This case has already been submitted.");
-    }
-
-    const missing: string[] = [];
-    if (!found.matterName || found.matterName.trim().length < 2) missing.push("case name");
-    if (!found.caseType) missing.push("case type");
-    if (!found.patientName?.trim()) missing.push("patient name");
-    if (
-      !found.dateOfInjury &&
-      !found.dateOfInjuryUnknown &&
-      !DOI_OPTIONAL_CASE_TYPES.has(found.caseType)
-    ) {
-      missing.push("date of injury");
-    }
-    if (found.services.length === 0) missing.push("services");
-    if (missing.length > 0) {
-      throw new BadRequestException(`Missing required fields: ${missing.join(", ")}.`);
-    }
-
-    return this.prisma.case.update({
-      where: { id: found.id },
-      data: { status: "NEW", submittedAt: new Date() },
-    });
-  }
-
-  async updateStatus(user: AuthUser, id: string, dto: UpdateCaseStatusDto) {
-    const found = await this.findOne(user, id);
-    const [updated] = await this.prisma.$transaction([
-      this.prisma.case.update({
-        where: { id: found.id },
-        data: { status: dto.status },
-      }),
-      this.prisma.caseEvent.create({
-        data: {
-          caseId: found.id,
-          authorId: user.id,
-          type: "STATUS_CHANGE",
-          body: `Status changed from ${found.status} to ${dto.status}.`,
-        },
-      }),
-    ]);
-    void this.email.send({
-      to: found.owner.email,
-      subject: `Case ${found.caseNumber} status updated`,
-      text: `Your case ${found.caseNumber} (${found.matterName}) is now ${dto.status}.`,
-    });
-    return updated;
   }
 
   async assign(user: AuthUser, id: string, dto: AssignCaseDto) {
@@ -384,7 +335,7 @@ export class CasesService {
   async updateTracker(user: AuthUser, id: string, dto: UpdateCaseTrackerDto) {
     return this.prisma.$transaction(async (tx) => {
       const found = await tx.case.findFirst({
-        where: { id, ...this.scopeFor(user) },
+        where: { AND: [{ id }, this.scopeFor(user)] },
         select: { id: true, estHoursLow: true, estHoursHigh: true },
       });
       if (!found) throw new NotFoundException("Case not found.");

@@ -3,6 +3,7 @@ import {
   CaseStatus,
   CaseType,
   OrgKind,
+  LineStatus,
   PatientSex,
   Role,
   ServiceCode,
@@ -38,15 +39,28 @@ async function findOrCreateClerkUser(opts: { email: string; name: string; passwo
   return created.id;
 }
 
-const STATUSES: CaseStatus[] = [
-  "DRAFT",
-  "NEW",
-  "IN_PROGRESS",
-  "ON_HOLD",
-  "AWAITING_DELIVERY",
+const STATUSES = Object.values(CaseStatus);
+
+// Line status that matches each case stage, so the demo queues have work.
+const LINE_STATUS_FOR: Partial<Record<CaseStatus, LineStatus>> = {
+  IN_PROCESSING: "IN_PRODUCTION",
+  UNDER_REVIEW: "UNDER_REVIEW",
+  FINAL_AUDIT: "FINAL_AUDIT",
+  DELIVERED: "RELEASED",
+  FOLLOW_UP: "RELEASED",
+  PAYMENT_PENDING: "RELEASED",
+  CLOSED: "RELEASED",
+};
+const APPROVED_STAGES = new Set<CaseStatus>([
+  "APPROVED_ASSIGNED",
+  "IN_PROCESSING",
+  "UNDER_REVIEW",
+  "FINAL_AUDIT",
   "DELIVERED",
-  "CANCELED",
-];
+  "FOLLOW_UP",
+  "PAYMENT_PENDING",
+  "CLOSED",
+]);
 
 const CASE_TYPES: CaseType[] = [
   "PERSONAL_INJURY",
@@ -132,6 +146,30 @@ async function main() {
     password: "ReviewerPortal123!",
   });
 
+  const producer = await upsertUser({
+    email: "producer@smartmedrecords.com",
+    name: "Drew Okafor",
+    role: Role.PRODUCER,
+    organizationId: internalOrg.id,
+    password: "ProducerPortal123!",
+  });
+
+  const producer2 = await upsertUser({
+    email: "producer2@smartmedrecords.com",
+    name: "Jamie Lindqvist",
+    role: Role.PRODUCER,
+    organizationId: internalOrg.id,
+    password: "ProducerPortal123!",
+  });
+
+  const auditor = await upsertUser({
+    email: "auditor@smartmedrecords.com",
+    name: "Morgan Reyes",
+    role: Role.AUDITOR,
+    organizationId: internalOrg.id,
+    password: "AuditorPortal123!",
+  });
+
   const billing = await upsertUser({
     email: "billing@smartmedrecords.com",
     name: "Sam Patel",
@@ -168,13 +206,20 @@ async function main() {
   await prisma.case.deleteMany({ where: { organizationId: { in: [firmA.id, firmB.id] } } });
 
   const counts: Record<CaseStatus, number> = {
-    DRAFT: 3,
-    NEW: 6,
-    IN_PROGRESS: 4,
-    ON_HOLD: 3,
-    AWAITING_DELIVERY: 5,
-    DELIVERED: 12,
-    CANCELED: 2,
+    DRAFT: 2,
+    RECORDS_REQUESTED: 1,
+    RECORDS_RECEIVED: 3,
+    AWAITING_APPROVAL: 2,
+    APPROVED_ASSIGNED: 2,
+    IN_PROCESSING: 3,
+    UNDER_REVIEW: 2,
+    FINAL_AUDIT: 2,
+    DELIVERED: 6,
+    FOLLOW_UP: 2,
+    PAYMENT_PENDING: 1,
+    CLOSED: 4,
+    ON_HOLD: 2,
+    CANCELED: 1,
   };
 
   const firms = [
@@ -211,6 +256,31 @@ async function main() {
           organizationId: org.id,
           ownerId: owner.id,
           assignedReviewerId: assignReviewer ? reviewer.id : null,
+          approvedAt: APPROVED_STAGES.has(status) ? new Date() : null,
+          approvedById: APPROVED_STAGES.has(status) ? owner.id : null,
+          deliveredAt: LINE_STATUS_FOR[status] === "RELEASED" ? new Date() : null,
+          ...(status === "ON_HOLD"
+            ? {
+                onHoldReason: "Awaiting legible copies of the ER records.",
+                statusBeforeHold: "IN_PROCESSING" as CaseStatus,
+              }
+            : {}),
+          lines:
+            status === "DRAFT"
+              ? undefined
+              : {
+                  create: services.map((service, i) => ({
+                    service,
+                    status: LINE_STATUS_FOR[status] ?? "NOT_STARTED",
+                    ...(APPROVED_STAGES.has(status)
+                      ? {
+                          producerId: i % 2 ? producer2.id : producer.id,
+                          reviewerId: reviewer.id,
+                          auditorId: auditor.id,
+                        }
+                      : {}),
+                  })),
+                },
         },
       });
       createdCases.push({ id: created.id, status, organizationId: org.id });
@@ -231,7 +301,7 @@ async function main() {
 
   // --- Sample timeline events & invoices ---------------------------------
   const delivered = createdCases.find((c) => c.status === "DELIVERED");
-  const inProgress = createdCases.find((c) => c.status === "IN_PROGRESS");
+  const inProgress = createdCases.find((c) => c.status === "IN_PROCESSING");
   // A second DELIVERED case from the same firm as `delivered`, to demonstrate
   // a consolidated (multi-case) invoice rather than every example being 1:1.
   const deliveredSameFirm = createdCases.find(

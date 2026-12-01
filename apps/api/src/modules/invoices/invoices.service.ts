@@ -11,6 +11,7 @@ import { parsePagination, parseSort, type PageQuery } from "../../common/paginat
 import { CreateInvoiceDto } from "./dto/create-invoice.dto";
 import { UpdateInvoiceDto } from "./dto/update-invoice.dto";
 import { renderInvoiceHtml } from "./invoice-pdf.template";
+import { WorkflowService } from "../workflow/workflow.service";
 
 let cachedLogoDataUri: string | undefined;
 function logoDataUri(): string {
@@ -41,6 +42,7 @@ export class InvoicesService {
   constructor(
     private prisma: PrismaService,
     private email: EmailService,
+    private workflow: WorkflowService,
   ) {}
 
   private async notifyOrganization(organizationId: string, subject: string, text: string) {
@@ -317,6 +319,9 @@ export class InvoicesService {
         })),
       }),
     ]);
+
+    // SOP 14–15: payment closes delivered cases with no open revisions.
+    await this.workflow.invoicePaid(user, invoice.id);
 
     void this.notifyOrganization(
       invoice.organizationId,

@@ -16,6 +16,11 @@ import { OrganizationsModule } from "./modules/organizations/organizations.modul
 import { UsersModule } from "./modules/users/users.module";
 import { InvoicesModule } from "./modules/invoices/invoices.module";
 import { AiModule } from "./modules/ai/ai.module";
+import { AuditModule } from "./common/audit/audit.service";
+import { SettingsModule } from "./common/settings/settings.service";
+import { WorkflowModule } from "./modules/workflow/workflow.module";
+import { DeliverablesModule } from "./modules/deliverables/deliverables.module";
+import { OperationsModule } from "./modules/operations/operations.module";
 
 @Module({
   imports: [
@@ -25,6 +30,8 @@ import { AiModule } from "./modules/ai/ai.module";
     QueueModule,
     RealtimeModule,
     EmailModule,
+    AuditModule,
+    SettingsModule,
     ClerkModule,
     AuthModule,
     CasesModule,
@@ -33,6 +40,9 @@ import { AiModule } from "./modules/ai/ai.module";
     UsersModule,
     InvoicesModule,
     AiModule,
+    DeliverablesModule,
+    WorkflowModule,
+    OperationsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ClerkAuthGuard },

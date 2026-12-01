@@ -23,6 +23,10 @@ export class EmailService {
     }
   }
 
+  isConfigured() {
+    return this.configured && !!process.env.SENDGRID_FROM_EMAIL;
+  }
+
   async send(input: SendMailInput): Promise<void> {
     if (!this.configured || !process.env.SENDGRID_FROM_EMAIL) {
       this.logger.log(`[email not configured] to=${input.to} subject="${input.subject}"`);

@@ -66,7 +66,7 @@ export class UsersController {
     return this.usersService.remove(id);
   }
 
-  @Roles(Role.CLIENT, Role.ADMIN, Role.REVIEWER, Role.BILLING)
+  @Roles(Role.CLIENT, Role.ADMIN, Role.PRODUCER, Role.REVIEWER, Role.AUDITOR, Role.BILLING)
   @Get("me/colleagues")
   colleagues(@CurrentUser() user: AuthUser) {
     return this.usersService.colleagues(user);
