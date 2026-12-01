@@ -17,6 +17,7 @@ import { PageHeader } from "@/components/portal/page-header";
 import { CaseOverview } from "@/components/portal/case-overview";
 import { CaseSummaryCard } from "@/components/portal/case-summary-card";
 import { CaseProgressCard } from "@/components/portal/case-progress-card";
+import { CaseTrackerCard } from "@/components/portal/case-tracker-card";
 import { DocumentList } from "@/components/portal/document-list";
 import { CaseTimeline } from "@/components/portal/case-timeline";
 import { InvoiceTable } from "@/components/portal/invoice-table";
@@ -126,7 +127,8 @@ export default function AdminCaseDetailPage() {
         title="Case workspace"
         description="Full control over status, assignment, and delivery."
       />
-      <CaseOverview data={data} showOrganization showAssignee />
+      <CaseOverview data={data} showOrganization showAssignee showTracker />
+      <CaseTrackerCard data={data} />
       <CaseSummaryCard caseId={caseId} canGenerate />
       <CaseProgressCard status={data.status} />
 

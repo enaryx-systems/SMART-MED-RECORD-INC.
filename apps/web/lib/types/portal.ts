@@ -68,17 +68,58 @@ export type CaseType =
   | "NURSING_HOME"
   | "SEXUAL_ABUSE_CASES"
   | "WORKERS_COMPENSATION"
+  | "MOTOR_VEHICLE_ACCIDENT"
+  | "WORK_INJURY"
+  | "PREMISES_LIABILITY"
+  | "PRODUCT_LIABILITY"
   | "OTHER";
 
 export const CASE_TYPE_LABEL: Record<CaseType, string> = {
+  MOTOR_VEHICLE_ACCIDENT: "Motor Vehicle Accident",
   PERSONAL_INJURY: "Personal Injury",
+  PREMISES_LIABILITY: "Premises Liability",
+  WORK_INJURY: "Work Injury",
   MEDICAL_MALPRACTICE: "Medical Malpractice",
   MASS_TORT_CLASS_ACTION: "Mass Tort/Class Action",
   SSD_CLAIMS: "SSD Claims",
   NURSING_HOME: "Nursing Home",
   SEXUAL_ABUSE_CASES: "Sexual Abuse Cases",
   WORKERS_COMPENSATION: "Worker Compensation",
+  PRODUCT_LIABILITY: "Product Liability",
   OTHER: "Others",
+};
+
+export type ServiceCode =
+  | "MMR"
+  | "IDX"
+  | "EXH"
+  | "MC"
+  | "MC_CS"
+  | "NS"
+  | "AT"
+  | "LOI"
+  | "TC"
+  | "PRE"
+  | "PAIN"
+  | "RAD"
+  | "PL"
+  | "BS"
+  | "DL"
+  | "IME"
+  | "MO"
+  | "DS";
+
+export interface ServiceOptions {
+  accidentTimelineLayout?: "PHASED" | "GRAPHIC";
+  chronologyFocus?: "POST_INJURY" | "PRIOR_AND_POST";
+}
+
+export type PatientSex = "M" | "F" | "X";
+
+export const PATIENT_SEX_LABEL: Record<PatientSex, string> = {
+  M: "Male",
+  F: "Female",
+  X: "Other / not specified",
 };
 
 export type DeliverySpeed = "STANDARD" | "EXPEDITED";
@@ -177,6 +218,18 @@ export interface Case {
   caseOverview: string | null;
   caseIssues: string | null;
   specificInstructions: string | null;
+  patientName: string | null;
+  /** ISO date-time at UTC midnight (DATE column). */
+  patientDob: string | null;
+  patientSex: PatientSex | null;
+  dateOfInjury: string | null;
+  dateOfInjuryUnknown: boolean;
+  incidentDescription: string | null;
+  insuredName: string | null;
+  claimNumber: string | null;
+  services: ServiceCode[];
+  serviceOptions: ServiceOptions | null;
+  /** Legacy free-text services from before the catalog; read-only. */
   servicesDesired: string[];
   additionalServices: string[];
   otherServicesNote: string | null;
@@ -184,6 +237,11 @@ export interface Case {
   pdfReference: boolean;
   batesReference: boolean;
   status: CaseStatus;
+  isDuplicate: boolean;
+  /** Prisma Decimal, serialized as a string. */
+  estHoursLow: string | null;
+  estHoursHigh: string | null;
+  prodHours: string | null;
   dueAt: string | null;
   submittedAt: string | null;
   createdAt: string;

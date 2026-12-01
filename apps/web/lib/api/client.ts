@@ -22,6 +22,9 @@ import type {
   SearchResult,
   SortDir,
   UserSummary,
+  PatientSex,
+  ServiceCode,
+  ServiceOptions,
 } from "@/lib/types/portal";
 import { getAuthToken } from "@/lib/auth/token";
 
@@ -131,8 +134,17 @@ export interface CaseInput {
   caseOverview?: string;
   caseIssues?: string;
   specificInstructions?: string;
-  servicesDesired?: string[];
-  additionalServices?: string[];
+  patientName?: string;
+  /** YYYY-MM-DD; null clears the stored date. */
+  patientDob?: string | null;
+  patientSex?: PatientSex;
+  dateOfInjury?: string | null;
+  dateOfInjuryUnknown?: boolean;
+  incidentDescription?: string;
+  insuredName?: string;
+  claimNumber?: string;
+  services?: ServiceCode[];
+  serviceOptions?: ServiceOptions;
   otherServicesNote?: string;
   deliverySpeed?: DeliverySpeed;
   pdfReference?: boolean;
@@ -161,6 +173,20 @@ export function updateCaseStatus(id: string, status: CaseStatus) {
   return request<Case>(`/cases/${id}/status`, {
     method: "PATCH",
     body: JSON.stringify({ status }),
+  });
+}
+
+export interface CaseTrackerInput {
+  estHoursLow?: number | null;
+  estHoursHigh?: number | null;
+  prodHours?: number | null;
+  isDuplicate?: boolean;
+}
+
+export function updateCaseTracker(id: string, input: CaseTrackerInput) {
+  return request<Case>(`/cases/${id}/tracker`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
   });
 }
 

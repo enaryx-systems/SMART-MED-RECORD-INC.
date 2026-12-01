@@ -1,6 +1,13 @@
-import { PrismaClient, CaseStatus, CaseType, OrgKind, Role } from "@prisma/client";
+import {
+  PrismaClient,
+  CaseStatus,
+  CaseType,
+  OrgKind,
+  PatientSex,
+  Role,
+  ServiceCode,
+} from "@prisma/client";
 import { createClerkClient } from "@clerk/backend";
-import { SERVICES_DESIRED_CATALOG } from "../src/modules/cases/case-catalog";
 
 const prisma = new PrismaClient();
 
@@ -50,6 +57,17 @@ const CASE_TYPES: CaseType[] = [
   "SEXUAL_ABUSE_CASES",
   "WORKERS_COMPENSATION",
   "OTHER",
+];
+
+const SERVICE_CODES = Object.values(ServiceCode);
+
+// Synthetic demo patients only — never names from real sample deliverables.
+const DEMO_PATIENTS: { name: string; sex: PatientSex }[] = [
+  { name: "Jordan Demo", sex: "M" },
+  { name: "Alex Sample", sex: "F" },
+  { name: "Riley Example", sex: "X" },
+  { name: "Casey Placeholder", sex: "F" },
+  { name: "Morgan Testcase", sex: "M" },
 ];
 
 async function upsertUser(opts: {
@@ -171,10 +189,11 @@ async function main() {
       const { org, owner } = firms[seq % firms.length];
       const caseNumber = `SMR-${String(seq).padStart(5, "0")}`;
       const caseType = CASE_TYPES[seq % CASE_TYPES.length];
-      const servicesDesired = [
-        SERVICES_DESIRED_CATALOG[seq % SERVICES_DESIRED_CATALOG.length],
-        SERVICES_DESIRED_CATALOG[(seq + 1) % SERVICES_DESIRED_CATALOG.length],
+      const services = [
+        SERVICE_CODES[seq % SERVICE_CODES.length],
+        SERVICE_CODES[(seq + 1) % SERVICE_CODES.length],
       ];
+      const patient = DEMO_PATIENTS[seq % DEMO_PATIENTS.length];
       const assignReviewer = status !== "DRAFT" && seq % 3 === 0;
       const created = await prisma.case.create({
         data: {
@@ -182,7 +201,10 @@ async function main() {
           matterName: `${caseType.replace(/_/g, " ")} — Matter ${seq}`,
           caseType,
           contactName: owner.name,
-          servicesDesired,
+          services,
+          patientName: patient.name,
+          patientSex: patient.sex,
+          dateOfInjury: new Date(Date.UTC(2026, seq % 12, 1 + (seq % 27))),
           status,
           submittedAt: status === "DRAFT" ? null : new Date(),
           dueAt: new Date(Date.now() + (seq % 14) * 24 * 60 * 60 * 1000),

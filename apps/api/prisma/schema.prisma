@@ -37,7 +37,40 @@ enum CaseType {
   NURSING_HOME
   SEXUAL_ABUSE_CASES
   WORKERS_COMPENSATION
+  MOTOR_VEHICLE_ACCIDENT
+  WORK_INJURY
+  PREMISES_LIABILITY
+  PRODUCT_LIABILITY
   OTHER
+}
+
+// The 18 deliverable types in the Smart Med service catalog. Codes match the
+// firm's case tracker (MC, NS, DL…) and lib/data/service-catalog.ts on the web.
+enum ServiceCode {
+  MMR
+  IDX
+  EXH
+  MC
+  MC_CS
+  NS
+  AT
+  LOI
+  TC
+  PRE
+  PAIN
+  RAD
+  PL
+  BS
+  DL
+  IME
+  MO
+  DS
+}
+
+enum PatientSex {
+  M
+  F
+  X
 }
 
 enum DeliverySpeed {
@@ -103,6 +136,21 @@ model Case {
   caseOverview        String?       @db.Text
   caseIssues          String?       @db.Text
   specificInstructions String?      @db.Text
+  // Patient and incident details — drive deliverable headers, the pre/post
+  // injury split, and Mr./Ms. in narrative products.
+  patientName         String?
+  patientDob          DateTime?     @db.Date
+  patientSex          PatientSex?
+  dateOfInjury        DateTime?     @db.Date
+  dateOfInjuryUnknown Boolean       @default(false)
+  incidentDescription String?       @db.Text
+  insuredName         String?
+  claimNumber         String?
+  // Ordered deliverables from the 18-service catalog. servicesDesired and
+  // additionalServices are the legacy free-text lists, kept read-only for
+  // cases created before the catalog existed.
+  services            ServiceCode[] @default([])
+  serviceOptions      Json?
   servicesDesired     String[]      @default([])
   additionalServices  String[]      @default([])
   otherServicesNote   String?       @db.Text
@@ -110,6 +158,12 @@ model Case {
   pdfReference        Boolean       @default(false)
   batesReference      Boolean       @default(false)
   status              CaseStatus    @default(DRAFT)
+  // Duplicate is a flag, not a status (the old tracker mixed the two).
+  isDuplicate         Boolean       @default(false)
+  // Tracker hours are ranges ("18-20"); stored as low/high numbers.
+  estHoursLow         Decimal?      @db.Decimal(6, 2)
+  estHoursHigh        Decimal?      @db.Decimal(6, 2)
+  prodHours           Decimal?      @db.Decimal(6, 2)
   dueAt               DateTime?
   submittedAt         DateTime?
   createdAt           DateTime      @default(now())

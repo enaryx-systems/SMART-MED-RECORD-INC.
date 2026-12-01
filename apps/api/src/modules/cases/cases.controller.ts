@@ -6,6 +6,7 @@ import { UpdateCaseDto } from "./dto/update-case.dto";
 import { UpdateCaseStatusDto } from "./dto/update-case-status.dto";
 import { AssignCaseDto } from "./dto/assign-case.dto";
 import { CreateCaseEventDto } from "./dto/create-case-event.dto";
+import { UpdateCaseTrackerDto } from "./dto/update-case-tracker.dto";
 import { CurrentUser } from "../../common/auth/current-user.decorator";
 import { Roles } from "../../common/auth/roles.decorator";
 import type { AuthUser } from "../../common/auth/auth-user";
@@ -64,6 +65,16 @@ export class CasesController {
   @Patch(":id/assign")
   assign(@CurrentUser() user: AuthUser, @Param("id") id: string, @Body() dto: AssignCaseDto) {
     return this.casesService.assign(user, id, dto);
+  }
+
+  @Roles(Role.ADMIN)
+  @Patch(":id/tracker")
+  updateTracker(
+    @CurrentUser() user: AuthUser,
+    @Param("id") id: string,
+    @Body() dto: UpdateCaseTrackerDto,
+  ) {
+    return this.casesService.updateTracker(user, id, dto);
   }
 
   @Roles(Role.CLIENT, Role.ADMIN, Role.REVIEWER)

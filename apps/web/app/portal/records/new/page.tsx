@@ -18,7 +18,14 @@ import { PageHeader } from "@/components/portal/page-header";
 import { StepCaseDetails } from "./step-case-details";
 import { StepServiceDetails } from "./step-service-details";
 import { StepUploadRecords } from "./step-upload-records";
-import { EMPTY_WIZARD_STATE, isStep1Valid, isStep2Valid, type WizardState } from "./wizard-types";
+import {
+  EMPTY_WIZARD_STATE,
+  isDraftValid,
+  isStep1Valid,
+  isStep2Valid,
+  step1Error,
+  type WizardState,
+} from "./wizard-types";
 
 const STEPS = [
   { label: "Case Details" },
@@ -38,13 +45,40 @@ function buildPayload(state: WizardState): CaseInput {
     caseOverview: state.caseOverview || undefined,
     caseIssues: state.caseIssues || undefined,
     specificInstructions: state.specificInstructions || undefined,
-    servicesDesired: state.servicesDesired.length ? state.servicesDesired : undefined,
-    additionalServices: state.additionalServices.length ? state.additionalServices : undefined,
+    patientName: state.patientName.trim() || undefined,
+    // Dates send null when blank so clearing a field on a resumed draft sticks.
+    patientDob: state.patientDob || null,
+    patientSex: state.patientSex || undefined,
+    dateOfInjury: state.dateOfInjuryUnknown ? null : state.dateOfInjury || null,
+    dateOfInjuryUnknown: state.dateOfInjuryUnknown,
+    incidentDescription: state.incidentDescription || undefined,
+    insuredName: state.insuredName || undefined,
+    claimNumber: state.claimNumber || undefined,
+    services: state.services,
+    serviceOptions: state.serviceOptions,
     otherServicesNote: state.otherServicesNote || undefined,
     deliverySpeed: state.deliverySpeed,
     pdfReference: state.pdfReference,
     batesReference: state.batesReference,
   };
+}
+
+// The unsaved-form scratch copy in localStorage leaves out patient
+// identifiers (PHI): they persist only server-side, via "Save as Draft".
+const PHI_FIELDS = [
+  "patientName",
+  "patientDob",
+  "patientSex",
+  "dateOfInjury",
+  "incidentDescription",
+  "insuredName",
+  "claimNumber",
+] as const satisfies readonly (keyof WizardState)[];
+
+function scratchCopy(state: WizardState) {
+  const copy: Partial<WizardState> = { ...state };
+  for (const field of PHI_FIELDS) delete copy[field];
+  return copy;
 }
 
 function NewRecordWizard() {
@@ -62,6 +96,7 @@ function NewRecordWizard() {
   const [draftMessage, setDraftMessage] = useState("");
   const [savingDraft, setSavingDraft] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [showErrors, setShowErrors] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -86,8 +121,16 @@ function NewRecordWizard() {
             caseOverview: found.caseOverview ?? "",
             caseIssues: found.caseIssues ?? "",
             specificInstructions: found.specificInstructions ?? "",
-            servicesDesired: found.servicesDesired,
-            additionalServices: found.additionalServices,
+            patientName: found.patientName ?? "",
+            patientDob: found.patientDob?.slice(0, 10) ?? "",
+            patientSex: found.patientSex ?? "",
+            dateOfInjury: found.dateOfInjury?.slice(0, 10) ?? "",
+            dateOfInjuryUnknown: found.dateOfInjuryUnknown,
+            incidentDescription: found.incidentDescription ?? "",
+            insuredName: found.insuredName ?? "",
+            claimNumber: found.claimNumber ?? "",
+            services: found.services,
+            serviceOptions: found.serviceOptions ?? {},
             otherServicesNote: found.otherServicesNote ?? "",
             deliverySpeed: found.deliverySpeed,
             pdfReference: found.pdfReference,
@@ -119,7 +162,7 @@ function NewRecordWizard() {
 
   useEffect(() => {
     if (!hydrated || resumeId) return;
-    window.localStorage.setItem(DRAFT_KEY, JSON.stringify(state));
+    window.localStorage.setItem(DRAFT_KEY, JSON.stringify(scratchCopy(state)));
   }, [state, hydrated, resumeId]);
 
   useEffect(() => {
@@ -134,11 +177,12 @@ function NewRecordWizard() {
 
   function goNext() {
     if (step === 0 && !isStep1Valid(state)) {
-      setError("Case Name and Case Type are required.");
+      setShowErrors(true);
+      setError(step1Error(state) ?? "Complete the required case details.");
       return;
     }
     if (step === 1 && !isStep2Valid(state)) {
-      setError("Select at least one service desired.");
+      setError("Select at least one service.");
       return;
     }
     setError("");
@@ -168,7 +212,8 @@ function NewRecordWizard() {
   }
 
   async function onSaveDraft() {
-    if (!isStep1Valid(state)) {
+    if (!isDraftValid(state)) {
+      setShowErrors(true);
       setError("Case Name and Case Type are required, even to save a draft.");
       setStep(0);
       return;
@@ -189,12 +234,13 @@ function NewRecordWizard() {
 
   async function onSubmit() {
     if (!isStep1Valid(state)) {
-      setError("Case Name and Case Type are required.");
+      setShowErrors(true);
+      setError(step1Error(state) ?? "Complete the required case details.");
       setStep(0);
       return;
     }
     if (!isStep2Valid(state)) {
-      setError("Select at least one service desired.");
+      setError("Select at least one service.");
       setStep(1);
       return;
     }
@@ -236,7 +282,9 @@ function NewRecordWizard() {
       )}
 
       <div className="mt-6">
-        {step === 0 && <StepCaseDetails state={state} onChange={onChange} />}
+        {step === 0 && (
+          <StepCaseDetails state={state} onChange={onChange} showErrors={showErrors} />
+        )}
         {step === 1 && <StepServiceDetails state={state} onChange={onChange} />}
         {step === 2 && (
           <StepUploadRecords

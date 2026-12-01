@@ -1,15 +1,23 @@
 import * as XLSX from "xlsx";
 import { CASE_TYPE_LABEL, STATUS_LABEL, type Case } from "@/lib/types/portal";
+import { SERVICE_BY_CODE } from "@/lib/data/service-catalog";
+
+// Tracker-style service codes ("MC, PL, Treatment Chart"). Patient fields are
+// deliberately left out of bulk exports so downloaded files carry no PHI.
+function servicesText(c: Case) {
+  return c.services.map((code) => SERVICE_BY_CODE[code].trackerCode).join(", ") || "—";
+}
 
 function rowsFor(cases: Case[]): (string | number)[][] {
   return [
-    ["Case #", "Matter", "Client", "Reviewer", "Case Type", "Status", "Due", "Created"],
+    ["Case #", "Matter", "Client", "Reviewer", "Case Type", "Services", "Status", "Due", "Created"],
     ...cases.map((c) => [
       c.caseNumber,
       c.matterName,
       c.owner?.name ?? "—",
       c.assignedReviewer?.name ?? "Unassigned",
       CASE_TYPE_LABEL[c.caseType],
+      servicesText(c),
       STATUS_LABEL[c.status],
       c.dueAt ? new Date(c.dueAt).toLocaleDateString() : "—",
       new Date(c.createdAt).toLocaleDateString(),
@@ -42,6 +50,7 @@ export function downloadCasesExcel(cases: Case[], fileName = "cases.xlsx") {
     { wch: 22 },
     { wch: 22 },
     { wch: 20 },
+    { wch: 24 },
     { wch: 16 },
     { wch: 12 },
     { wch: 12 },
@@ -71,6 +80,7 @@ export function printCasesPdf(cases: Case[], title = "Cases") {
         <td>${escapeHtml(c.owner?.name ?? "—")}</td>
         <td>${escapeHtml(c.assignedReviewer?.name ?? "Unassigned")}</td>
         <td>${CASE_TYPE_LABEL[c.caseType]}</td>
+        <td>${escapeHtml(servicesText(c))}</td>
         <td>${STATUS_LABEL[c.status]}</td>
         <td>${c.dueAt ? new Date(c.dueAt).toLocaleDateString() : "—"}</td>
         <td>${new Date(c.createdAt).toLocaleDateString()}</td>
@@ -98,7 +108,7 @@ export function printCasesPdf(cases: Case[], title = "Cases") {
   <h1>Smart Med Records — ${escapeHtml(title)}</h1>
   <p class="meta">${cases.length} case${cases.length === 1 ? "" : "s"} — exported ${new Date().toLocaleString()}</p>
   <table>
-    <thead><tr><th>Case #</th><th>Matter</th><th>Client</th><th>Reviewer</th><th>Case Type</th><th>Status</th><th>Due</th><th>Created</th></tr></thead>
+    <thead><tr><th>Case #</th><th>Matter</th><th>Client</th><th>Reviewer</th><th>Case Type</th><th>Services</th><th>Status</th><th>Due</th><th>Created</th></tr></thead>
     <tbody>${rows}</tbody>
   </table>
 </body>

@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { CaseStatus, CaseType, Role } from "@prisma/client";
+import { CaseStatus, CaseType, Prisma, Role } from "@prisma/client";
 import { PrismaService } from "../../common/prisma/prisma.service";
 import { EmailService } from "../../common/email/email.service";
 import type { AuthUser } from "../../common/auth/auth-user";
@@ -14,6 +14,8 @@ import { UpdateCaseDto } from "./dto/update-case.dto";
 import { UpdateCaseStatusDto } from "./dto/update-case-status.dto";
 import { AssignCaseDto } from "./dto/assign-case.dto";
 import { CreateCaseEventDto } from "./dto/create-case-event.dto";
+import { UpdateCaseTrackerDto } from "./dto/update-case-tracker.dto";
+import { DOI_OPTIONAL_CASE_TYPES } from "./case-catalog";
 
 const ALL_STATUSES: CaseStatus[] = [
   "DRAFT",
@@ -46,6 +48,50 @@ function parseMultiValue<T extends string>(raw: string | undefined, allowed: Set
     ?.split(",")
     .map((s) => s.trim().toUpperCase())
     .filter((v) => allowed.has(v)) ?? []) as T[];
+}
+
+// "YYYY-MM-DD" → Date at UTC midnight (columns are @db.Date); null clears.
+function toDate(value: string | null | undefined) {
+  if (value === undefined) return undefined;
+  return value === null ? null : new Date(value);
+}
+
+function defined<T extends object>(obj: T) {
+  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as Partial<T>;
+}
+
+// Maps the writable case fields from the DTO onto Prisma data. Only keys the
+// caller sent are included, so PATCH leaves the rest untouched.
+function caseFields(dto: UpdateCaseDto) {
+  const doiUnknown = dto.dateOfInjuryUnknown;
+  return defined({
+    matterName: dto.matterName,
+    caseType: dto.caseType,
+    patientName: dto.patientName,
+    patientDob: toDate(dto.patientDob),
+    patientSex: dto.patientSex,
+    dateOfInjury: doiUnknown === true ? null : toDate(dto.dateOfInjury),
+    dateOfInjuryUnknown: doiUnknown,
+    incidentDescription: dto.incidentDescription,
+    insuredName: dto.insuredName,
+    claimNumber: dto.claimNumber,
+    attorneyName: dto.attorneyName,
+    contactName: dto.contactName,
+    contactEmail: dto.contactEmail,
+    contactPhone: dto.contactPhone,
+    caseOverview: dto.caseOverview,
+    caseIssues: dto.caseIssues,
+    specificInstructions: dto.specificInstructions,
+    services: dto.services,
+    serviceOptions:
+      dto.serviceOptions === undefined
+        ? undefined
+        : (dto.serviceOptions as unknown as Prisma.InputJsonValue),
+    otherServicesNote: dto.otherServicesNote,
+    deliverySpeed: dto.deliverySpeed,
+    pdfReference: dto.pdfReference,
+    batesReference: dto.batesReference,
+  });
 }
 
 function parseIdList(raw: string | undefined): string[] {
@@ -119,6 +165,8 @@ export class CasesService {
             OR: [
               { matterName: { contains: query.search.trim(), mode: "insensitive" as const } },
               { caseNumber: { contains: query.search.trim(), mode: "insensitive" as const } },
+              { patientName: { contains: query.search.trim(), mode: "insensitive" as const } },
+              { claimNumber: { contains: query.search.trim(), mode: "insensitive" as const } },
             ],
           }
         : {}),
@@ -216,22 +264,10 @@ export class CasesService {
       const caseNumber = `SMR-${String(seq.value).padStart(5, "0")}`;
       return tx.case.create({
         data: {
+          ...caseFields(dto),
           caseNumber,
           matterName: dto.matterName,
           caseType: dto.caseType,
-          attorneyName: dto.attorneyName,
-          contactName: dto.contactName,
-          contactEmail: dto.contactEmail,
-          contactPhone: dto.contactPhone,
-          caseOverview: dto.caseOverview,
-          caseIssues: dto.caseIssues,
-          specificInstructions: dto.specificInstructions,
-          servicesDesired: dto.servicesDesired ?? [],
-          additionalServices: dto.additionalServices ?? [],
-          otherServicesNote: dto.otherServicesNote,
-          deliverySpeed: dto.deliverySpeed,
-          pdfReference: dto.pdfReference,
-          batesReference: dto.batesReference,
           status: "DRAFT",
           organizationId: user.organizationId,
           ownerId: user.id,
@@ -261,29 +297,7 @@ export class CasesService {
 
     return this.prisma.case.update({
       where: { id: found.id },
-      data: {
-        ...(dto.matterName !== undefined ? { matterName: dto.matterName } : {}),
-        ...(dto.caseType !== undefined ? { caseType: dto.caseType } : {}),
-        ...(dto.attorneyName !== undefined ? { attorneyName: dto.attorneyName } : {}),
-        ...(dto.contactName !== undefined ? { contactName: dto.contactName } : {}),
-        ...(dto.contactEmail !== undefined ? { contactEmail: dto.contactEmail } : {}),
-        ...(dto.contactPhone !== undefined ? { contactPhone: dto.contactPhone } : {}),
-        ...(dto.caseOverview !== undefined ? { caseOverview: dto.caseOverview } : {}),
-        ...(dto.caseIssues !== undefined ? { caseIssues: dto.caseIssues } : {}),
-        ...(dto.specificInstructions !== undefined
-          ? { specificInstructions: dto.specificInstructions }
-          : {}),
-        ...(dto.servicesDesired !== undefined ? { servicesDesired: dto.servicesDesired } : {}),
-        ...(dto.additionalServices !== undefined
-          ? { additionalServices: dto.additionalServices }
-          : {}),
-        ...(dto.otherServicesNote !== undefined
-          ? { otherServicesNote: dto.otherServicesNote }
-          : {}),
-        ...(dto.deliverySpeed !== undefined ? { deliverySpeed: dto.deliverySpeed } : {}),
-        ...(dto.pdfReference !== undefined ? { pdfReference: dto.pdfReference } : {}),
-        ...(dto.batesReference !== undefined ? { batesReference: dto.batesReference } : {}),
-      },
+      data: caseFields(dto),
     });
   }
 
@@ -296,8 +310,15 @@ export class CasesService {
     const missing: string[] = [];
     if (!found.matterName || found.matterName.trim().length < 2) missing.push("case name");
     if (!found.caseType) missing.push("case type");
-    if (!found.servicesDesired || found.servicesDesired.length === 0)
-      missing.push("services desired");
+    if (!found.patientName?.trim()) missing.push("patient name");
+    if (
+      !found.dateOfInjury &&
+      !found.dateOfInjuryUnknown &&
+      !DOI_OPTIONAL_CASE_TYPES.has(found.caseType)
+    ) {
+      missing.push("date of injury");
+    }
+    if (found.services.length === 0) missing.push("services");
     if (missing.length > 0) {
       throw new BadRequestException(`Missing required fields: ${missing.join(", ")}.`);
     }
@@ -358,6 +379,47 @@ export class CasesService {
       }),
     ]);
     return updated;
+  }
+
+  async updateTracker(user: AuthUser, id: string, dto: UpdateCaseTrackerDto) {
+    return this.prisma.$transaction(async (tx) => {
+      const found = await tx.case.findFirst({
+        where: { id, ...this.scopeFor(user) },
+        select: { id: true, estHoursLow: true, estHoursHigh: true },
+      });
+      if (!found) throw new NotFoundException("Case not found.");
+
+      const low = dto.estHoursLow !== undefined ? dto.estHoursLow : found.estHoursLow?.toNumber();
+      const high =
+        dto.estHoursHigh !== undefined ? dto.estHoursHigh : found.estHoursHigh?.toNumber();
+      if (low != null && high != null && low > high) {
+        throw new BadRequestException("Estimated hours: low must not exceed high.");
+      }
+
+      const updated = await tx.case.update({
+        where: { id: found.id },
+        data: defined({
+          estHoursLow: dto.estHoursLow,
+          estHoursHigh: dto.estHoursHigh,
+          prodHours: dto.prodHours,
+          isDuplicate: dto.isDuplicate,
+        }),
+      });
+      await tx.caseEvent.create({
+        data: {
+          caseId: found.id,
+          authorId: user.id,
+          type: "NOTE",
+          body:
+            dto.isDuplicate === undefined
+              ? "Tracker hours updated."
+              : dto.isDuplicate
+                ? "Case flagged as a duplicate."
+                : "Duplicate flag cleared.",
+        },
+      });
+      return updated;
+    });
   }
 
   async listEvents(user: AuthUser, id: string) {

@@ -17,6 +17,8 @@ import { StatusPill } from "@/components/portal/status-pill";
 import { StatusFilterCards } from "@/components/portal/status-filter-cards";
 import { Dropdown } from "@/components/portal/dropdown";
 import { DueBadge } from "@/components/portal/due-badge";
+import { ServiceChips } from "@/components/portal/service-chips";
+import { unmappedLegacyServices } from "@/lib/data/service-catalog";
 
 const PAGE_SIZE = 15;
 
@@ -68,15 +70,22 @@ function CasesTable() {
       sortable: true,
       render: (c) => <span className="font-semibold text-pine">{c.caseNumber}</span>,
     },
-    { key: "matterName", header: "Matter", sortable: true, render: (c) => c.matterName },
+    {
+      key: "matterName",
+      header: "Matter",
+      sortable: true,
+      render: (c) => (
+        <span>
+          {c.matterName}
+          {c.patientName && <span className="block text-xs text-ink/50">{c.patientName}</span>}
+        </span>
+      ),
+    },
     { key: "caseType", header: "Case Type", render: (c) => CASE_TYPE_LABEL[c.caseType] },
     {
       key: "services",
       header: "Services",
-      render: (c) =>
-        c.servicesDesired.length > 0
-          ? `${c.servicesDesired.length} service${c.servicesDesired.length > 1 ? "s" : ""}`
-          : "—",
+      render: (c) => <ServiceChips services={c.services} legacy={unmappedLegacyServices(c)} />,
     },
     {
       key: "status",
