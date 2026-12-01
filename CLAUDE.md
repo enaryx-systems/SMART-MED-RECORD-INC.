@@ -51,6 +51,9 @@ pnpm run db:generate / db:migrate / db:seed   # shells into apps/api's own prism
 pnpm install
 pnpm run start:dev        # nest start --watch
 pnpm run build             # nest build
+pnpm test                  # unit tests (workflow state machines, formatting, estimate)
+pnpm run test:exports      # every service × every export format (needs Chromium for PDF)
+pnpm run test:e2e          # full SOP journey against the local DB (synthetic data, cleans up)
 pnpm run prisma:generate / prisma:migrate / prisma:seed
 ```
 
@@ -77,15 +80,30 @@ pnpm run build    # next build (output: standalone)
   role with `@Roles(Role.ADMIN)`, and read the authenticated user with `@CurrentUser()`.
 - **Multi-tenancy & roles**: every `User` and `Case` belongs to an `Organization`
   (`apps/api/prisma/schema.prisma`). Client-side users (`Role.CLIENT`) belong to one law-firm
-  `Organization` and only ever see that firm's cases/invoices — this is how "team seats" work,
-  multiple users at the same firm share visibility into the firm's cases. All internal staff
-  (`ADMIN`, `REVIEWER`, `BILLING`) belong to a single seeded `INTERNAL` organization. Four roles:
-  `CLIENT` (own org's cases only), `ADMIN` (everything, manages organizations/users/assignment),
-  `REVIEWER` (only cases assigned to them via `Case.assignedReviewerId`, updates status, uploads
-  deliverables), `BILLING` (invoices + a minimal case picker — no case documents/comments/content).
-  RBAC is enforced server-side per endpoint; the frontend route guard in
-  [app/portal/layout.tsx](apps/web/app/portal/layout.tsx) (role → URL prefix) is a UX convenience
-  only, not the security boundary.
+  `Organization` and only ever see that firm's cases/invoices (team seats). Internal staff belong
+  to the seeded `INTERNAL` organization. Six roles: `CLIENT`, `ADMIN` (case coordinator + super
+  admin: everything, estimates, assignment, settings), `PRODUCER`, `REVIEWER` (MD/nurse) and
+  `AUDITOR` (final QC) — the three SOP checkpoints, scoped to the order lines they're assigned to —
+  and `BILLING` (invoices + a minimal case picker — no case documents/comments/content). On each
+  order line producer, reviewer and auditor must be three different people (admin override with a
+  logged reason). RBAC is enforced server-side per endpoint; the frontend route guard
+  ([lib/auth/role-routes.ts](apps/web/lib/auth/role-routes.ts)) is a UX convenience only.
+- **SOP workflow** (Medical Records Review SOP v1.0): case statuses and order-line statuses are pure
+  state machines in [modules/workflow/case-workflow.ts](apps/api/src/modules/workflow/case-workflow.ts)
+  (unit-tested). Never set `Case.status` / `OrderLine.status` directly — go through
+  `WorkflowService`, which applies the transition with an optimistic status guard, writes the case
+  timeline and sends templated emails after commit. Control point: nothing moves to processing
+  until the client's approval is recorded (`approvedAt`, `approvedById`, `approvedIp`).
+- **Deliverables are edited in the portal, never in Word/Excel.** Each of the 18 services has a
+  locked template ([modules/deliverables/templates.ts](apps/api/src/modules/deliverables/templates.ts));
+  content is versioned JSON (`Deliverable`), validated by
+  [content.ts](apps/api/src/modules/deliverables/content.ts). Release locks a version; revisions
+  create the next. DOCX/XLSX/PDF/hyperlinked-PDF files are generated from that JSON by
+  `modules/deliverables/exporters/`. Human-only fields (damages, policy limits, examiner findings,
+  physician opinions) are never filled automatically.
+- **PHI**: real sample deliverables live in the git-ignored `Smart Med Records - All Uploaded Files
+(PDF)/` folder — reference only, never commit, never copy patient data into code, seeds or tests
+  (synthetic names only). Default emails carry the case reference, not patient names.
 - **Frontend routing**: the portal lives under `app/portal/` as a real folder (not a Next.js route
   group), so `/portal/login`, `/portal/dashboard`, etc. are real URL paths. The public marketing
   site lives under `app/(website)/`.
