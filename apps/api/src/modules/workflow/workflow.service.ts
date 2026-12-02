@@ -357,7 +357,16 @@ export class WorkflowService {
   // ---------------------------------------------------- estimate & approval
 
   async saveEstimate(user: AuthUser, caseId: string, dto: EstimateDto) {
-    const c = await this.cases.findOne(user, caseId);
+    let c = await this.cases.findOne(user, caseId);
+    // Cases submitted before order lines existed: create the missing lines
+    // so every ordered service gets its share of hours and price.
+    if (c.services.some((s) => !c.lines.some((l) => l.service === s))) {
+      await this.prisma.orderLine.createMany({
+        data: c.services.map((service) => ({ caseId, service })),
+        skipDuplicates: true,
+      });
+      c = await this.cases.findOne(user, caseId);
+    }
     if (!["RECORDS_RECEIVED", "AWAITING_APPROVAL"].includes(c.status)) {
       throw new BadRequestException(
         "Estimates can be prepared once records are received and before approval.",
@@ -392,7 +401,10 @@ export class WorkflowService {
         priceCents: o?.priceCents ?? Math.round(result.priceCents / n),
       };
     });
-    const totalPrice = lineData.reduce((s, l) => s + l.priceCents, 0);
+    // No catalog services (legacy free-text orders): price the case as a whole.
+    const totalPrice = lineData.length
+      ? lineData.reduce((s, l) => s + l.priceCents, 0)
+      : result.priceCents;
     const sla =
       c.deliverySpeed === "EXPEDITED" ? settings.rushSlaBusinessDays : settings.slaBusinessDays;
 

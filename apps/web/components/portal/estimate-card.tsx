@@ -1,10 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck, Calculator, Send, XCircle } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
-import { approveEstimate, declineEstimate, saveEstimate, sendEstimate } from "@/lib/api/workflow";
+import {
+  approveEstimate,
+  declineEstimate,
+  fetchSettings,
+  saveEstimate,
+  sendEstimate,
+} from "@/lib/api/workflow";
+import type { PortalSettings } from "@/lib/types/deliverable";
 import type { Case } from "@/lib/types/portal";
 import { formatCents, usDate } from "@/lib/types/deliverable";
 import { SERVICE_BY_CODE } from "@/lib/data/service-catalog";
@@ -58,6 +65,40 @@ function Summary({ data }: { data: Case }) {
   );
 }
 
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const safeDiv = (a: number, b: number) => (b > 0 ? a / b : 0);
+
+/** Mirrors apps/api/src/modules/workflow/estimate.ts so the preview matches the saved estimate. */
+function previewEstimate(
+  f: {
+    focusPages: number;
+    nonFocusPages: number;
+    handwrittenPages: number;
+    poorQualityPages: number;
+    analysisMinutes: number;
+  },
+  hourlyRateCents: number,
+  rushPct: number,
+  rates: PortalSettings["rates"],
+) {
+  const totalPages = f.focusPages + f.nonFocusPages;
+  const reading =
+    safeDiv(f.focusPages, rates.focusPagesPerHour) +
+    safeDiv(f.nonFocusPages, rates.nonFocusPagesPerHour);
+  const uplift =
+    reading * safeDiv(f.handwrittenPages, totalPages) * (rates.handwrittenUpliftPct / 100) +
+    reading * safeDiv(f.poorQualityPages, totalPages) * (rates.poorQualityUpliftPct / 100);
+  const total = reading + uplift + f.analysisMinutes / 60;
+  const band = rates.bandPct / 100;
+  const hoursHigh = round2(total * (1 + band));
+  return {
+    totalPages,
+    hoursLow: round2(total * (1 - band)),
+    hoursHigh,
+    priceCents: Math.round(hoursHigh * hourlyRateCents * (1 + rushPct / 100)),
+  };
+}
+
 /** Coordinator: Estimate Calculator → save → send for approval (email B). */
 export function EstimateBuilder({ data }: { data: Case }) {
   const queryClient = useQueryClient();
@@ -73,6 +114,27 @@ export function EstimateBuilder({ data }: { data: Case }) {
     comments: i?.comments ?? "",
   });
   const [error, setError] = useState("");
+  const { data: settings } = useQuery({ queryKey: ["settings"], queryFn: fetchSettings });
+  const defaultRate = settings ? settings.hourlyRateCents / 100 : null;
+  const rushPct = data.deliverySpeed === "EXPEDITED" ? (settings?.rushPct ?? 0) : 0;
+  const preview = useMemo(
+    () =>
+      settings
+        ? previewEstimate(
+            form,
+            form.hourlyRate > 0 ? Math.round(form.hourlyRate * 100) : settings.hourlyRateCents,
+            rushPct,
+            settings.rates,
+          )
+        : null,
+    [form, settings, rushPct],
+  );
+  const lineCount = (data.lines ?? []).length;
+  const savedMatches =
+    !!data.estimate &&
+    !!preview &&
+    data.estimate.result.hoursHigh === preview.hoursHigh &&
+    data.estimatePriceCents === preview.priceCents;
   useEffect(() => {
     if (!i && data.mmrPageCount)
       setForm((f) => ({ ...f, focusPages: f.focusPages || data.mmrPageCount }));
@@ -136,13 +198,23 @@ export function EstimateBuilder({ data }: { data: Case }) {
         )}
       </div>
       <div className="grid gap-3 sm:grid-cols-4">
-        {num("focusPages", "Focus pages", "40 pages/hour by default")}
-        {num("nonFocusPages", "Non-focus pages", "60 pages/hour by default")}
+        {num("focusPages", "Focus pages", `${settings?.rates.focusPagesPerHour ?? 40} pages/hour`)}
+        {num(
+          "nonFocusPages",
+          "Non-focus pages",
+          `${settings?.rates.nonFocusPagesPerHour ?? 60} pages/hour`,
+        )}
         {num("handwrittenPages", "Handwritten pages")}
         {num("poorQualityPages", "Poor-quality pages")}
         {num("issuesToReview", "Issues to review")}
         {num("analysisMinutes", "Analysis time (min)")}
-        {num("hourlyRate", "Hourly rate ($)", "Blank = price book default")}
+        {num(
+          "hourlyRate",
+          "Hourly rate ($)",
+          defaultRate != null
+            ? `0 = default (${formatCents(defaultRate * 100)}/h)`
+            : "0 = default rate",
+        )}
         <div className="flex items-end text-[11px] text-ink/50">
           {data.mmrPageCount
             ? `Merged records: ${data.mmrPageCount} pages`
@@ -160,9 +232,67 @@ export function EstimateBuilder({ data }: { data: Case }) {
         />
       </label>
 
-      {data.estimate && (
+      {preview && (
         <div className="mt-5 border-t border-mint pt-5">
-          <Summary data={data} />
+          <div className="mb-3 flex items-center gap-2">
+            <h4 className="text-xs font-bold uppercase tracking-wide text-emerald">
+              Live estimate
+            </h4>
+            {savedMatches ? (
+              <span className="rounded-full bg-emerald/15 px-2 py-0.5 text-[11px] font-semibold text-emerald">
+                Saved
+              </span>
+            ) : (
+              <span className="rounded-full bg-gold/15 px-2 py-0.5 text-[11px] font-semibold text-gold">
+                Not saved yet — click Save estimate
+              </span>
+            )}
+            {rushPct > 0 && (
+              <span className="text-[11px] text-ink/60">includes {rushPct}% rush</span>
+            )}
+          </div>
+          <div className="grid gap-3 sm:grid-cols-4">
+            {[
+              ["Total pages", String(preview.totalPages)],
+              ["Estimated hours", `${preview.hoursLow} – ${preview.hoursHigh}`],
+              ["Price", formatCents(preview.priceCents)],
+              [
+                "Expected delivery",
+                data.dueAt && savedMatches ? usDate(data.dueAt) : "Set on save",
+              ],
+            ].map(([k, v]) => (
+              <div key={k} className="rounded-xl bg-mint/40 px-4 py-3">
+                <div className="text-[11px] font-bold uppercase tracking-wide text-emerald">
+                  {k}
+                </div>
+                <div className="mt-1 text-lg font-semibold text-pine">{v}</div>
+              </div>
+            ))}
+          </div>
+          {lineCount > 0 ? (
+            <table className="mt-3 w-full text-xs">
+              <tbody>
+                {(data.lines ?? []).map((l) => (
+                  <tr key={l.id} className="border-b border-mint/60 last:border-0">
+                    <td className="py-1.5 font-semibold text-ink">
+                      {SERVICE_BY_CODE[l.service].name}
+                    </td>
+                    <td className="py-1.5 text-ink/70">
+                      {round2(preview.hoursLow / lineCount)}–{round2(preview.hoursHigh / lineCount)}{" "}
+                      h
+                    </td>
+                    <td className="py-1.5 text-right text-ink/70">
+                      {formatCents(Math.round(preview.priceCents / lineCount))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p className="mt-3 text-[11px] text-ink/50">
+              This case has no catalog services, so it&rsquo;s priced as a whole.
+            </p>
+          )}
         </div>
       )}
 

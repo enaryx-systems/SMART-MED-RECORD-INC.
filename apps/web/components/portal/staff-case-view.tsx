@@ -1,10 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { fetchCase } from "@/lib/api/client";
-import { mmrHref } from "@/lib/auth/role-routes";
+import { MmrButton } from "@/components/portal/mmr-drawer";
 import { PageHeader } from "@/components/portal/page-header";
 import { CaseOverview } from "@/components/portal/case-overview";
 import { CaseSummaryCard } from "@/components/portal/case-summary-card";
@@ -39,12 +38,7 @@ export function StaffCaseView() {
         description="Open a service's workspace to produce, review or audit it."
         actions={
           data.mmrPageCount > 0 ? (
-            <Link
-              href={mmrHref(caseId)}
-              className="rounded-lg border-2 border-pine/25 bg-white px-4 py-2 text-sm font-semibold text-pine hover:bg-mint/60"
-            >
-              Merged records ({data.mmrPageCount} pages)
-            </Link>
+            <MmrButton caseId={caseId} pageCount={data.mmrPageCount} />
           ) : undefined
         }
       />

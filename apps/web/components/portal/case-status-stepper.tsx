@@ -7,7 +7,7 @@ import type { CaseStatus } from "@/lib/types/portal";
 const STEPS = [
   { label: "Submitted" },
   { label: "Records received" },
-  { label: "Estimate approved" },
+  { label: "Estimate & approval" },
   { label: "Assigned" },
   { label: "Processing" },
   { label: "MD review" },
