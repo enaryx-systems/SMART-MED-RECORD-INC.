@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, FileSearch, ListOrdered, Pencil, Plus, Trash2, X } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
@@ -14,7 +14,7 @@ import {
   type IndexEntryInput,
 } from "@/lib/api/indexing";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
-import { formatPdfRef, parsePdfRef, usDate } from "@/lib/types/deliverable";
+import { formatPdfRef, localToday, parsePdfRef, usDate } from "@/lib/types/deliverable";
 import { useMmrSplit } from "@/components/portal/mmr-split";
 import { Button } from "@/components/portal/button";
 
@@ -69,7 +69,7 @@ const EMPTY: FormState = {
   occurrence: "",
   occurrenceDetail: "",
   refs: "",
-  focus: "",
+  focus: "F",
   handwritten: "",
   duplicateOf: "",
   generalComment: "",
@@ -102,6 +102,8 @@ export function IndexingCard({ caseId, editable }: { caseId: string; editable: b
   const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [order, setOrder] = useState<"mmr" | "date">("mmr");
+  const [showMissing, setShowMissing] = useState(false);
+  const occurrenceRef = useRef<HTMLSelectElement>(null);
 
   const coderName = useMemo(
     () => new Map((data?.coders ?? []).map((c) => [c.id, c.name])),
@@ -109,6 +111,7 @@ export function IndexingCard({ caseId, editable }: { caseId: string; editable: b
   );
   const set = (patch: Partial<FormState>) => {
     setError("");
+    setShowMissing(false);
     setForm((f) => ({ ...f, ...patch }));
   };
   const pages = parsePdfRef(form.refs);
@@ -132,17 +135,29 @@ export function IndexingCard({ caseId, editable }: { caseId: string; editable: b
     mutationFn: () =>
       editingId ? updateIndexEntry(editingId, toInput()) : addIndexEntry(caseId, toInput()),
     onSuccess: () => {
-      // Keep date and provider: the next document is often from the same visit.
+      // Ready for the next document: keep date, provider and coder (often the
+      // same visit), pre-fill the next page not yet indexed, focus Occurrence.
+      const justSaved = new Set(pages);
+      const taken = new Set([
+        ...(data?.entries ?? []).filter((e) => e.id !== editingId).flatMap((e) => e.pageRefs),
+        ...justSaved,
+      ]);
+      let next = 1;
+      const max = data?.mmrPageCount ?? 0;
+      while (next <= max && taken.has(next)) next++;
       setForm((f) => ({
         ...EMPTY,
         date: f.date,
         dateUnknown: f.dateUnknown,
         provider: f.provider,
         codedById: f.codedById,
+        refs: next <= max ? String(next) : "",
       }));
       setEditingId(null);
       setError("");
+      setShowMissing(false);
       invalidate();
+      setTimeout(() => occurrenceRef.current?.focus(), 0);
     },
     onError: (err) => setError(err instanceof ApiError ? err.message : "Could not save."),
   });
@@ -166,6 +181,9 @@ export function IndexingCard({ caseId, editable }: { caseId: string; editable: b
     pages.length === 0 && "PDF REF",
     !form.focus && "F/NF",
   ].filter(Boolean) as string[];
+
+  const need = (field: string) =>
+    showMissing && missing.includes(field) ? " !border-red-500 ring-2 ring-red-200" : "";
 
   const nextFree = () => {
     const taken = new Set(
@@ -258,7 +276,11 @@ export function IndexingCard({ caseId, editable }: { caseId: string; editable: b
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (missing.length === 0) save.mutate();
+              if (missing.length > 0) {
+                setShowMissing(true);
+                return;
+              }
+              save.mutate();
             }}
             className={`overflow-x-auto rounded-xl border-2 ${editingId ? "border-gold/60" : "border-[#0066CC]/40"}`}
           >
@@ -282,9 +304,9 @@ export function IndexingCard({ caseId, editable }: { caseId: string; editable: b
                       type="date"
                       value={form.date}
                       disabled={form.dateUnknown}
-                      max={new Date().toISOString().slice(0, 10)}
+                      max={localToday()}
                       onChange={(e) => set({ date: e.target.value })}
-                      className={INPUT}
+                      className={`${INPUT}${need("Date")}`}
                     />
                     <label className="mt-1 flex items-center gap-1 text-[10px] text-ink/60">
                       <input
@@ -302,7 +324,7 @@ export function IndexingCard({ caseId, editable }: { caseId: string; editable: b
                       value={form.provider}
                       onChange={(e) => set({ provider: e.target.value })}
                       placeholder="Select or type"
-                      className={INPUT}
+                      className={`${INPUT}${need("Provider")}`}
                     />
                     <datalist id={`providers-${caseId}`}>
                       {[...data.providers.case, ...data.providers.other].map((p) => (
@@ -312,9 +334,10 @@ export function IndexingCard({ caseId, editable }: { caseId: string; editable: b
                   </td>
                   <td className="border border-pine/15 p-1">
                     <select
+                      ref={occurrenceRef}
                       value={form.occurrence}
                       onChange={(e) => set({ occurrence: e.target.value })}
-                      className={INPUT}
+                      className={`${INPUT}${need("Occurrence")}`}
                     >
                       <option value="">Choose document type…</option>
                       {data.documentTypes.map((t) => (
@@ -338,7 +361,7 @@ export function IndexingCard({ caseId, editable }: { caseId: string; editable: b
                         form.refs && set({ refs: formatPdfRef(parsePdfRef(form.refs)) })
                       }
                       placeholder="4-6"
-                      className={`${INPUT} text-[#000099]`}
+                      className={`${INPUT} text-[#000099]${need("PDF REF")}`}
                     />
                     <div className="mt-1 flex gap-1">
                       {data.mmrPageCount > 0 && (
@@ -377,7 +400,7 @@ export function IndexingCard({ caseId, editable }: { caseId: string; editable: b
                     <select
                       value={form.focus}
                       onChange={(e) => set({ focus: e.target.value as FormState["focus"] })}
-                      className={`${INPUT} font-semibold`}
+                      className={`${INPUT} font-semibold${need("F/NF")}`}
                     >
                       <option value="">Choose…</option>
                       <option value="F">F</option>
@@ -431,10 +454,14 @@ export function IndexingCard({ caseId, editable }: { caseId: string; editable: b
             </table>
             <div className="flex flex-wrap items-center justify-end gap-3 border-t border-pine/10 bg-mint/20 px-3 py-2">
               {missing.length > 0 && (
-                <span className="text-[11px] text-ink/60">Required: {missing.join(", ")}</span>
+                <span
+                  className={`text-[11px] ${showMissing ? "font-semibold text-red-600" : "text-ink/60"}`}
+                >
+                  Still needed: {missing.join(", ")}
+                </span>
               )}
               {error && <span className="text-xs text-red-600">{error}</span>}
-              <Button type="submit" size="md" disabled={missing.length > 0 || save.isPending}>
+              <Button type="submit" size="md" disabled={save.isPending}>
                 <Plus size={14} />{" "}
                 {save.isPending ? "Saving…" : editingId ? "Save row" : "Add to index"}
               </Button>

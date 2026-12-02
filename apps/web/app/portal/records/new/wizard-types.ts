@@ -1,3 +1,4 @@
+import { localToday } from "@/lib/types/deliverable";
 import { z } from "zod";
 import type {
   CaseType,
@@ -66,7 +67,7 @@ export function doiRequired(state: Pick<WizardState, "caseType" | "dateOfInjuryU
   return !state.dateOfInjuryUnknown && !DOI_OPTIONAL_CASE_TYPES.has(state.caseType);
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = localToday;
 
 // Saving a draft needs only what the API requires to create a case; the
 // stricter submit rules (patient, DOI) live in step1Schema below.

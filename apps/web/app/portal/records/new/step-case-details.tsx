@@ -1,3 +1,4 @@
+import { localToday } from "@/lib/types/deliverable";
 import { CASE_TYPES, PATIENT_SEXES } from "@/lib/data/case-options";
 import { DOI_OPTIONAL_CASE_TYPES } from "@/lib/data/service-catalog";
 import { Dropdown } from "@/components/portal/dropdown";
@@ -50,7 +51,7 @@ export function StepCaseDetails({
   const err = (field: Parameters<typeof step1FieldError>[1]) =>
     showErrors ? step1FieldError(state, field) : undefined;
   const doiOptional = DOI_OPTIONAL_CASE_TYPES.has(state.caseType);
-  const maxDate = new Date().toISOString().slice(0, 10);
+  const maxDate = localToday();
 
   return (
     <div className="space-y-8">

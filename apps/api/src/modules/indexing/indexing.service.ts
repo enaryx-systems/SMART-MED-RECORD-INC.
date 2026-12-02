@@ -189,9 +189,10 @@ export class IndexingService {
     if (!dto.dateUnknown && !dto.date)
       errors.push("Enter the date, or tick “Unknown” (exported as 00/00/0000).");
     if (dto.date) {
+      // One day of leeway: a coder east of UTC can be on "tomorrow" already.
       const d = new Date(`${dto.date}T00:00:00Z`);
       if (Number.isNaN(d.getTime())) errors.push("Date is invalid.");
-      else if (d.getTime() > Date.now()) errors.push("Date is in the future.");
+      else if (d.getTime() > Date.now() + 86_400_000) errors.push("Date is in the future.");
     }
     const refs = [...new Set(dto.pageRefs)].sort((a, b) => a - b);
     if (refs.length === 0) errors.push("PDF REF (page numbers) is required, e.g. 4-6.");
