@@ -146,6 +146,7 @@ async function main() {
     const wb = await indexing.exportXlsx(as(admin), c.id);
     assert.ok(wb.bytes.length > 3000);
     step("indexing: validation, coverage, Phase I/III/IV summary, 4-sheet workbook");
+
     await assert.rejects(() => workflow.approve(as(client), c.id, "127.0.0.1"));
     await workflow.saveEstimate(as(admin), c.id, {
       focusPages: 2,
@@ -281,6 +282,59 @@ async function main() {
     assert.ok(xlsxClient.bytes.length > 1000);
     step("invoice paid → CLOSED; client download unlocked");
 
+    // Second case: coordinator adds a Medical Chronology to a live case
+    // that didn't order one; its form fills from the index.
+    const c2 = await cases.create(as(client), {
+      matterName: "Second v. Example",
+      caseType: "MOTOR_VEHICLE_ACCIDENT",
+      patientName: "Alex Sample",
+      patientSex: "F",
+      dateOfInjury: "2025-06-16",
+      services: ["PRE"],
+    });
+    const key2 = `${c2.id}/${randomUUID()}.pdf`;
+    const pdf2 = await PDFDocument.create();
+    pdf2.addPage();
+    await storage.upload(key2, Buffer.from(await pdf2.save()), "application/pdf");
+    await prisma.document.create({
+      data: {
+        caseId: c2.id,
+        fileName: "r.pdf",
+        storageKey: key2,
+        mimeType: "application/pdf",
+        size: 100,
+        uploadedById: client.id,
+      },
+    });
+    await workflow.submit(as(client), c2.id);
+    await deliverables.generateMmr(as(admin), c2.id);
+    await indexing.create(as(admin), c2.id, {
+      provider: "Synthetic Hospital",
+      occurrence: "ER Record",
+      focus: true,
+      date: "2025-06-17",
+      pageRefs: [1],
+    });
+    // Coordinator adds a Medical Chronology; its form fills from the index.
+    const withMc = await workflow.addService(as(admin), c2.id, "MC");
+    await assert.rejects(() => workflow.addService(as(admin), c2.id, "MC"), /already/);
+    const mcLine = withMc.lines.find((l) => l.service === "MC")!;
+    const mcWs = await deliverables.workspace(as(admin), mcLine.id);
+    assert.ok(mcWs.canEdit);
+    const mcFill = await deliverables.prefill(as(admin), mcLine.id);
+    assert.equal(mcFill.added, 1); // the ER visit (bills are paperwork, skipped)
+    const mcContent = (await deliverables.workspace(as(admin), mcLine.id)).deliverable!.content!;
+    const detailedRows = (
+      mcContent.sections.find((s) => s.id === "detailed") as {
+        rows: { banner?: string; cells: Record<string, string>; pageRefs: number[] }[];
+      }
+    ).rows.filter((r) => r.banner === undefined);
+    assert.equal(detailedRows[0].cells.date, "06/17/2025");
+    assert.equal(detailedRows[0].cells.facility, "Synthetic Hospital");
+    assert.deepEqual(detailedRows[0].pageRefs, [1]);
+    assert.match(detailedRows[0].cells.events, /^ER Record:\nChief Complaint:/);
+    step("add Medical Chronology to a live case; chronology form filled from the index");
+    await assert.rejects(() => workflow.addService(as(admin), c.id, "TC"), /stage/);
     const emails = await prisma.emailLog.findMany({
       where: { caseId: c.id },
       select: { templateKey: true },

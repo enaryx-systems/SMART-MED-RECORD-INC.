@@ -12,6 +12,7 @@ import {
   type CaseStatus,
   type LineStatus,
   type OrderLine,
+  type ServiceCode,
 } from "@prisma/client";
 import { PrismaService } from "../../common/prisma/prisma.service";
 import { MailerService, portalUrl } from "../../common/email/mailer.service";
@@ -542,6 +543,29 @@ export class WorkflowService {
       this.applyCase(tx, c, { type: "CANCEL" }, user.id, {}, `Reason: ${reason}`),
     );
     void this.audit.log(user, { action: "case.cancel", caseId });
+    return this.cases.findOne(user, caseId);
+  }
+
+  /** Coordinator adds a service (e.g. a Medical Chronology) to a live case. */
+  async addService(user: AuthUser, caseId: string, service: ServiceCode) {
+    const c = await this.cases.findOne(user, caseId);
+    if (["DRAFT", "CLOSED", "CANCELED"].includes(c.status))
+      throw new BadRequestException("Services can't be added at this stage.");
+    if (c.lines.some((l) => l.service === service))
+      throw new BadRequestException(`${SERVICE_NAME[service]} is already on this case.`);
+    await this.prisma.$transaction([
+      this.prisma.case.update({ where: { id: c.id }, data: { services: { push: service } } }),
+      this.prisma.orderLine.create({ data: { caseId: c.id, service } }),
+      this.prisma.caseEvent.create({
+        data: {
+          caseId: c.id,
+          authorId: user.id,
+          type: "NOTE",
+          body: `${SERVICE_NAME[service]} added to the order.`,
+        },
+      }),
+    ]);
+    void this.audit.log(user, { action: "case.add-service", caseId, target: service });
     return this.cases.findOne(user, caseId);
   }
 

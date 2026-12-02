@@ -21,6 +21,7 @@ import {
   type Row,
   type Section,
 } from "@/lib/types/deliverable";
+import { EventsEditor } from "@/components/portal/workspace/events-editor";
 
 // Editors for each section kind of a deliverable. Structure (columns, fixed
 // rows, template text) is locked; staff fill values, PDF REFs, comments, and
@@ -452,6 +453,12 @@ function TableEditor({
                         <span className="block px-1 py-1.5 text-sm font-semibold text-ink">
                           {r.cells[c.key]}
                         </span>
+                      ) : c.key === "events" && section.id === "detailed" ? (
+                        <EventsEditor
+                          value={r.cells[c.key] ?? ""}
+                          disabled={!editable}
+                          onChange={(v) => cell(i, c.key, v)}
+                        />
                       ) : c.type === "multiline" ? (
                         <AutoText
                           value={r.cells[c.key] ?? ""}

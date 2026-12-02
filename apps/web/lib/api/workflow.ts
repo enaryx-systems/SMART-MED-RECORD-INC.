@@ -219,3 +219,7 @@ export async function fetchPreviewHtml(lineId: string) {
   }
   return res.text();
 }
+
+/** Coordinator adds a service (e.g. Medical Chronology) to a live case. */
+export const addServiceToCase = (caseId: string, service: string) =>
+  post<Case>(`/cases/${caseId}/services`, { service });

@@ -6,6 +6,7 @@ import { Roles } from "../../common/auth/roles.decorator";
 import type { AuthUser } from "../../common/auth/auth-user";
 import { WorkflowService } from "./workflow.service";
 import {
+  AddServiceDto,
   AssignLineDto,
   AuditDecisionDto,
   EstimateDto,
@@ -70,6 +71,12 @@ export class WorkflowController {
   @Post("cases/:id/cancel")
   cancel(@CurrentUser() user: AuthUser, @Param("id") id: string, @Body() dto: ReasonDto) {
     return this.workflow.cancel(user, id, dto.reason);
+  }
+
+  @Roles(Role.ADMIN)
+  @Post("cases/:id/services")
+  addService(@CurrentUser() user: AuthUser, @Param("id") id: string, @Body() dto: AddServiceDto) {
+    return this.workflow.addService(user, id, dto.service);
   }
 
   @Roles(Role.ADMIN)

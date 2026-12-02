@@ -32,6 +32,7 @@ import { CaseActionsCard } from "@/components/portal/case-actions-card";
 import { MissingRecordsCard } from "@/components/portal/missing-records-card";
 import { CaseEmailLog } from "@/components/portal/case-email-log";
 import { IndexingCard } from "@/components/portal/indexing-card";
+import { ChronologyCard } from "@/components/portal/chronology-card";
 
 export default function AdminCaseDetailPage() {
   const params = useParams<{ id: string }>();
@@ -138,6 +139,9 @@ export default function AdminCaseDetailPage() {
       )}
       {!["DRAFT", "RECORDS_REQUESTED"].includes(data.status) && (
         <IndexingCard caseId={caseId} editable={!["CANCELED", "CLOSED"].includes(data.status)} />
+      )}
+      {!["DRAFT", "RECORDS_REQUESTED"].includes(data.status) && (
+        <ChronologyCard data={data} canAdd />
       )}
       <EstimateApproval data={data} onBehalf />
       <ServicesPanel data={data} mode="admin" />

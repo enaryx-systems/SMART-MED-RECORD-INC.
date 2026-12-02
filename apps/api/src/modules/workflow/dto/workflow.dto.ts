@@ -2,6 +2,7 @@ import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
+  IsEnum,
   IsIn,
   IsInt,
   IsNumber,
@@ -13,6 +14,13 @@ import {
   ValidateNested,
 } from "class-validator";
 import { Type } from "class-transformer";
+import { ServiceCode } from "@prisma/client";
+
+/** Add a service to a case that's already been submitted (coordinator). */
+export class AddServiceDto {
+  @IsEnum(ServiceCode)
+  service!: ServiceCode;
+}
 
 export class ReasonDto {
   @IsString()

@@ -16,6 +16,7 @@ import { ServicesPanel } from "@/components/portal/services-panel";
 import { EstimateApproval } from "@/components/portal/estimate-card";
 import { MissingRecordsCard } from "@/components/portal/missing-records-card";
 import { IndexingCard } from "@/components/portal/indexing-card";
+import { ChronologyCard } from "@/components/portal/chronology-card";
 import { MmrButton } from "@/components/portal/mmr-split";
 import type { Invoice } from "@/lib/types/portal";
 
@@ -66,6 +67,7 @@ export default function ClientCaseDetailPage() {
       <ServicesPanel data={data} mode="client" />
       <MissingRecordsCard caseId={caseId} mode="client" />
       {data.mmrPageCount > 0 && <IndexingCard caseId={caseId} editable={false} />}
+      <ChronologyCard data={data} canAdd={false} />
       <CaseOverview data={data} />
       <CaseSummaryCard caseId={caseId} />
       <DocumentList
