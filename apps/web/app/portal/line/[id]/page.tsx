@@ -8,6 +8,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   BadgeCheck,
+  Save,
   FileType2,
   ListPlus,
   PencilLine,
@@ -49,6 +50,10 @@ import { Button } from "@/components/portal/button";
 import { LineStatusPill } from "@/components/portal/line-status-pill";
 import { DownloadButtons } from "@/components/portal/download-buttons";
 import { SectionEditor, verificationProgress } from "@/components/portal/workspace/section-editor";
+import {
+  ChronologyPageHead,
+  guidelineProps,
+} from "@/components/portal/workspace/chronology-header";
 
 const card =
   "rounded-2xl border-[1.5px] border-pine/30 bg-white shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]";
@@ -564,6 +569,18 @@ export default function LineWorkspacePage() {
           )}
         </div>
 
+        {editable && (
+          <Button
+            size="md"
+            variant="secondary"
+            disabled={saveState === "saving"}
+            onClick={() => (dirtyRef.current ? void flush() : setSaveState("saved"))}
+            title="Save now (changes also save automatically)"
+          >
+            <Save size={14} /> {saveState === "saving" ? "Saving…" : "Save"}
+          </Button>
+        )}
+
         {/* Producer */}
         {role !== "CLIENT" && line.status === "NOT_STARTED" && isProducer && (
           <Button
@@ -763,20 +780,32 @@ export default function LineWorkspacePage() {
           )}
           {content && view === "edit" && (
             <>
-              <div className="border-b border-mint pb-4 text-center">
-                <h2 className="text-lg font-bold text-pine">{content.title}</h2>
-                {content.confidential && (
-                  <p className="text-xs italic text-ink/60">
-                    Confidential and privileged information
-                  </p>
-                )}
-                <p className="mt-1 text-xs text-ink/50">{content.patient}</p>
-              </div>
+              {line.service === "MC" || line.service === "MC_CS" ? (
+                <ChronologyPageHead
+                  patient={line.case.patientName?.trim() || line.case.matterName}
+                  dob={line.case.patientDob ? usDate(line.case.patientDob) : null}
+                  doi={line.case.dateOfInjury ? usDate(line.case.dateOfInjury) : null}
+                />
+              ) : (
+                <div className="border-b border-mint pb-4 text-center">
+                  <h2 className="text-lg font-bold text-pine">{content.title}</h2>
+                  {content.confidential && (
+                    <p className="text-xs italic text-ink/60">
+                      Confidential and privileged information
+                    </p>
+                  )}
+                  <p className="mt-1 text-xs text-ink/50">{content.patient}</p>
+                </div>
+              )}
               {content.sections.map((s) => (
                 <SectionEditor
                   key={s.id}
                   section={s}
                   editable={editable}
+                  guideline={guidelineProps(
+                    content.sections,
+                    line.case.patientName?.trim() || line.case.matterName,
+                  )}
                   onChange={updateSection}
                   onOpenPage={(p) => {
                     setPage(p);

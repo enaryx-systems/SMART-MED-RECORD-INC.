@@ -14,6 +14,7 @@ import {
   Loader2,
   PencilLine,
   Plus,
+  Save,
 } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -32,6 +33,11 @@ import { Button } from "@/components/portal/button";
 import { LineStatusPill } from "@/components/portal/line-status-pill";
 import { DownloadButtons } from "@/components/portal/download-buttons";
 import { SectionEditor } from "@/components/portal/workspace/section-editor";
+import {
+  ChronologyPageHead,
+  guidelineProps,
+} from "@/components/portal/workspace/chronology-header";
+import { usDate } from "@/lib/types/deliverable";
 import { useMmrSplit } from "@/components/portal/mmr-split";
 
 // Medical Chronology on the case page (the reference "Medical Chronology/
@@ -214,6 +220,16 @@ export function ChronologyCard({ data, canAdd }: { data: Case; canAdd: boolean }
             }
           </span>
         )}
+        {editable && (
+          <Button
+            size="md"
+            disabled={saveState === "saving"}
+            onClick={() => (dirtyRef.current ? void flush() : setSaveState("saved"))}
+            title="Save now (changes also save automatically)"
+          >
+            <Save size={14} /> {saveState === "saving" ? "Saving…" : "Save"}
+          </Button>
+        )}
         <Link
           href={lineHref(line.id)}
           className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-emerald hover:underline"
@@ -297,17 +313,20 @@ export function ChronologyCard({ data, canAdd }: { data: Case; canAdd: boolean }
             </div>
           ) : (
             <div className="mt-4 space-y-8">
-              <div className="text-center">
-                <h4 className="text-base font-bold text-pine">{content.title}</h4>
-                <p className="text-xs italic text-ink/60">
-                  Confidential and privileged information
-                </p>
-              </div>
+              <ChronologyPageHead
+                patient={data.patientName?.trim() || data.matterName}
+                dob={data.patientDob ? usDate(data.patientDob) : null}
+                doi={data.dateOfInjury ? usDate(data.dateOfInjury) : null}
+              />
               {content.sections.map((s) => (
                 <SectionEditor
                   key={s.id}
                   section={s}
                   editable={editable}
+                  guideline={guidelineProps(
+                    content.sections,
+                    data.patientName?.trim() || data.matterName,
+                  )}
                   onChange={updateSection}
                   onOpenPage={(p) =>
                     data.mmrPageCount > 0 &&

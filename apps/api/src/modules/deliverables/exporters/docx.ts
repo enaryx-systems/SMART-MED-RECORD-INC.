@@ -7,6 +7,8 @@ import {
   PageBreak,
   Paragraph,
   ShadingType,
+  TabStopPosition,
+  TabStopType,
   Table,
   TableCell,
   TableRow,
@@ -21,9 +23,52 @@ import {
   demandDamages,
   eventLines,
   fieldsOf,
+  focusLine,
+  generalInstructionLines,
+  guidelineLine,
   proseRef,
   staticText,
+  type CaseHeader,
+  type Seg,
 } from "./render-model";
+
+const segRuns = (segs: Seg[]) =>
+  segs.map(
+    (g) =>
+      new TextRun({
+        text: g.text,
+        font: FONT,
+        size: 22,
+        bold: g.bold,
+        italics: g.italic,
+        underline: g.underline ? {} : undefined,
+        color: g.color,
+      }),
+  );
+
+/** Chronology page header: patient name left, DOB / DOI right (every page). */
+function chronologyHeader(h: CaseHeader) {
+  const grey = { bold: true, italics: true, color: "7F7F7F" };
+  const right = [{ type: TabStopType.RIGHT, position: TabStopPosition.MAX }];
+  return new Header({
+    children: [
+      new Paragraph({
+        tabStops: right,
+        children: [
+          new TextRun({ text: h.patient, font: FONT, size: 22, ...grey }),
+          new TextRun({ text: `\t${h.dob ? `DOB: ${h.dob}` : ""}`, font: FONT, size: 22, ...grey }),
+        ],
+      }),
+      new Paragraph({
+        tabStops: right,
+        spacing: { after: 200 },
+        children: [
+          new TextRun({ text: `\t${h.doi ? `DOI: ${h.doi}` : ""}`, font: FONT, size: 22, ...grey }),
+        ],
+      }),
+    ],
+  });
+}
 
 // Word export (Build Spec §10): Times New Roman 11 pt, bold headings, blue
 // table headers, red-italic comments, dark-blue PDF REFs, repeated header rows.
@@ -201,27 +246,52 @@ function tableSection(content: DeliverableContent, s: Extract<Section, { kind: "
   });
 }
 
-function sectionBlocks(content: DeliverableContent, s: Section): (Paragraph | Table)[] {
+function sectionBlocks(
+  content: DeliverableContent,
+  s: Section,
+  header?: CaseHeader,
+): (Paragraph | Table)[] {
   const out: (Paragraph | Table)[] = [];
   switch (s.kind) {
     case "static": {
       if (s.id === "guideline") {
-        const g = fieldsOf(content, "general");
-        const gen = [g.focusLine?.value, ...(g.extra?.value ?? "").split("\n")].filter((l) =>
-          l?.trim(),
-        ) as string[];
+        const gen = generalInstructionLines(content);
         out.push(
           new Table({
             width: { size: 100, type: WidthType.PERCENTAGE },
             rows: [
               new TableRow({
                 children: [
-                  cell([
-                    para([run(s.title ?? "", { bold: true })]),
-                    ...s.text.split("\n").map((l) => para([run(l)])),
-                    para([run("General Instructions:", { bold: true })]),
-                    ...gen.map((l) => para([run(`    - ${l}`)])),
-                  ]),
+                  new TableCell({
+                    margins: { top: 120, bottom: 120, left: 140, right: 140 },
+                    children: [
+                      para([run(s.title ?? "", { bold: true, underline: true })], {
+                        align: AlignmentType.CENTER,
+                        after: 200,
+                      }),
+                      ...s.text
+                        .split("\n")
+                        .filter((l) => l.trim())
+                        .map(
+                          (l) =>
+                            new Paragraph({
+                              alignment: AlignmentType.JUSTIFIED,
+                              spacing: { after: 160 },
+                              children: segRuns(guidelineLine(l)),
+                            }),
+                        ),
+                      para([run("General Instructions:", { bold: true })], { after: 120 }),
+                      ...gen.map(
+                        (l) =>
+                          new Paragraph({
+                            bullet: { level: 0 },
+                            alignment: AlignmentType.JUSTIFIED,
+                            spacing: { after: 80 },
+                            children: segRuns(focusLine(l, header)),
+                          }),
+                      ),
+                    ],
+                  }),
                 ],
               }),
             ],
@@ -292,9 +362,10 @@ function sectionBlocks(content: DeliverableContent, s: Section): (Paragraph | Ta
 
 export async function renderDocx(
   content: DeliverableContent,
-  opts: { watermark?: boolean } = {},
+  opts: { header?: CaseHeader } = {},
 ): Promise<Buffer> {
   const top: Paragraph[] = [];
+  const isChronology = content.service === "MC" || content.service === "MC_CS";
   if (content.service === "DL") {
     const inputs = fieldsOf(content, "inputs");
     const cap = fieldsOf(content, "caption");
@@ -314,15 +385,20 @@ export async function renderDocx(
       ),
       para([run(`Dear ${inputs.salutation?.value || "______"}:`)]),
     );
-  } else if (content.service !== "MC" && content.service !== "MC_CS") {
-    top.push(heading(content.title, true));
-  }
-  if (opts.watermark)
-    top.unshift(
-      para([run("AI DRAFT — NOT REVIEWED", { bold: true, color: COMMENT_RED })], {
+  } else if (isChronology) {
+    top.push(
+      para([run("Medical Chronology/Summary", { bold: true, size: 12 })], {
         align: AlignmentType.CENTER,
+        after: 120,
+      }),
+      para([run("Confidential and privileged information", { italics: true })], {
+        align: AlignmentType.CENTER,
+        after: 200,
       }),
     );
+  } else {
+    top.push(heading(content.title, true));
+  }
 
   const tail: Paragraph[] =
     content.service === "DL"
@@ -334,28 +410,18 @@ export async function renderDocx(
         ]
       : [];
 
-  const isChronology = content.service === "MC" || content.service === "MC_CS";
   const doc = new Document({
     styles: { default: { document: { run: { font: FONT, size: 22 } } } },
     sections: [
       {
         properties: { page: { margin: { top: 1008, bottom: 1008, left: 1008, right: 1008 } } },
-        headers: isChronology
-          ? {
-              default: new Header({
-                children: [
-                  para([run("Medical Chronology/Summary", { bold: true, size: 14 })], {
-                    align: AlignmentType.CENTER,
-                    after: 0,
-                  }),
-                  para([run("Confidential and privileged information", { italics: true })], {
-                    align: AlignmentType.CENTER,
-                  }),
-                ],
-              }),
-            }
-          : undefined,
-        children: [...top, ...content.sections.flatMap((s) => sectionBlocks(content, s)), ...tail],
+        headers:
+          isChronology && opts.header ? { default: chronologyHeader(opts.header) } : undefined,
+        children: [
+          ...top,
+          ...content.sections.flatMap((s) => sectionBlocks(content, s, opts.header)),
+          ...tail,
+        ],
       },
     ],
   });

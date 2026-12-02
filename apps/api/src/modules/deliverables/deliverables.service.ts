@@ -14,7 +14,7 @@ import { SettingsService } from "../../common/settings/settings.service";
 import type { AuthUser } from "../../common/auth/auth-user";
 import { CASE_TYPE_LABEL, SERVICE_FORMATS, SERVICE_NAME } from "../cases/case-catalog";
 import { canEditLine } from "../workflow/case-workflow";
-import { parseMoney } from "../workflow/formatting";
+import { formatUsDate, parseMoney } from "../workflow/formatting";
 import type { EstimateInputs, EstimateRates } from "../workflow/estimate";
 import {
   contentSchema,
@@ -29,7 +29,7 @@ import { renderHtml } from "./exporters/html";
 import { renderDocx } from "./exporters/docx";
 import { renderXlsx } from "./exporters/xlsx";
 import { buildExhibits, buildMmr, htmlToPdf, linkedPdf } from "./exporters/pdf";
-import { fileBaseName } from "./exporters/render-model";
+import { fileBaseName, type CaseHeader } from "./exporters/render-model";
 import { PREFILL_SERVICES, prefillFromIndex } from "./prefill";
 
 export type ExportFormat = "XLSX" | "DOCX" | "PDF" | "PDF_LINKED";
@@ -183,6 +183,8 @@ export class DeliverablesService {
               matterName: true,
               patientName: true,
               patientSex: true,
+              patientDob: true,
+              caseType: true,
               dateOfInjury: true,
               status: true,
               organizationId: true,
@@ -345,13 +347,23 @@ export class DeliverablesService {
     return { added: result.added, skippedPrior: result.skippedPrior };
   }
 
+  /** Patient name, DOB, DOI and case type for the chronology page header. */
+  caseHeader(c: Case): CaseHeader {
+    return {
+      patient: c.patientName?.trim() || c.matterName,
+      dob: c.patientDob ? formatUsDate(c.patientDob) : null,
+      doi: c.dateOfInjury ? formatUsDate(c.dateOfInjury) : null,
+      event: CASE_TYPE_LABEL[c.caseType] ?? "Injury",
+    };
+  }
+
   /** Read-only page preview (the same layout the Word/PDF download uses). */
   async preview(user: AuthUser, lineId: string) {
     const line = await this.lineFor(user, lineId);
     const deliverable =
       user.role === Role.CLIENT ? await this.latestReleased(line.id) : await this.latest(line.id);
     if (!deliverable) throw new NotFoundException("There is nothing to preview yet.");
-    return renderHtml(this.parse(deliverable.content), { watermark: !deliverable.releasedAt });
+    return renderHtml(this.parse(deliverable.content), { header: this.caseHeader(line.case) });
   }
 
   async hasLineContent(line: LineWithCase) {
@@ -501,19 +513,19 @@ export class DeliverablesService {
         estimate: line.service === "IDX" ? this.estimateFor(line.case) : null,
       });
     } else if (format === "DOCX") {
-      bytes = await renderDocx(content, { watermark: draft });
+      bytes = await renderDocx(content, { header: this.caseHeader(line.case) });
     } else if (format === "PDF_LINKED") {
       if (!line.case.mmrStorageKey)
         throw new BadRequestException("Generate the merged records to create a linked PDF.");
       const mmr = await this.storage.download(line.case.mmrStorageKey);
       const html = renderHtml(content, {
-        watermark: draft,
+        header: this.caseHeader(line.case),
         linked: true,
         mmrPages: line.case.mmrPageCount,
       });
       bytes = await linkedPdf(await htmlToPdf(html), mmr, line.case.mmrPageCount);
     } else {
-      bytes = await htmlToPdf(renderHtml(content, { watermark: draft }));
+      bytes = await htmlToPdf(renderHtml(content, { header: this.caseHeader(line.case) }));
     }
     void this.audit.log(user, {
       action: "deliverable.download",

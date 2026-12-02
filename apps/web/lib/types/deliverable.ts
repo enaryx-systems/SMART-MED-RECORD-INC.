@@ -108,6 +108,8 @@ export interface LineWorkspace {
       matterName: string;
       patientName: string | null;
       patientSex: "M" | "F" | "X" | null;
+      patientDob: string | null;
+      caseType: string;
       dateOfInjury: string | null;
       status: CaseStatus;
       organizationId: string;

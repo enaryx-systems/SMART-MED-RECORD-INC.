@@ -22,12 +22,15 @@ import {
   type Section,
 } from "@/lib/types/deliverable";
 import { EventsEditor } from "@/components/portal/workspace/events-editor";
+import { GuidelineBox } from "@/components/portal/workspace/chronology-header";
 
 // Editors for each section kind of a deliverable. Structure (columns, fixed
 // rows, template text) is locked; staff fill values, PDF REFs, comments, and
 // tick rows as verified against the source page.
 
 export interface EditorProps<S extends Section = Section> {
+  /** Chronology only: General Instructions shown inside the guideline box. */
+  guideline?: { generalLines: string[]; emphasis: { text: string; underline?: boolean }[] };
   section: S;
   editable: boolean;
   onChange: (next: S) => void;
@@ -221,7 +224,17 @@ function CommentBox({
 
 // ------------------------------------------------------------------ kinds
 
-function StaticEditor({ section }: EditorProps<Extract<Section, { kind: "static" }>>) {
+function StaticEditor({ section, guideline }: EditorProps<Extract<Section, { kind: "static" }>>) {
+  if (section.id === "guideline") {
+    return (
+      <GuidelineBox
+        title={section.title}
+        text={section.text}
+        generalLines={guideline?.generalLines}
+        emphasis={guideline?.emphasis}
+      />
+    );
+  }
   return (
     <div className="rounded-xl border border-dashed border-pine/25 bg-mint/20 p-4">
       {section.title && <h4 className="mb-2 text-sm font-bold text-pine">{section.title}</h4>}

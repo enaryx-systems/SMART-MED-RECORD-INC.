@@ -6,9 +6,36 @@ import {
   demandDamages,
   eventLines,
   fieldsOf,
+  focusLine,
+  generalInstructionLines,
+  guidelineLine,
   proseRef,
   staticText,
+  type CaseHeader,
+  type Seg,
 } from "./render-model";
+
+const segHtml = (segs: Seg[]) =>
+  segs
+    .map((g) => {
+      const css = [
+        g.bold && "font-weight:bold",
+        g.italic && "font-style:italic",
+        g.underline && "text-decoration:underline",
+        g.color && `color:#${g.color}`,
+      ]
+        .filter(Boolean)
+        .join(";");
+      return css ? `<span style="${css}">${esc(g.text)}</span>` : esc(g.text);
+    })
+    .join("");
+
+/** Patient name top left, DOB / DOI top right (chronology page header). */
+export function chronologyHeaderHtml(h: CaseHeader) {
+  return `<div class="runhead"><div class="rh-name">${esc(h.patient)}</div><div class="rh-dates">${
+    h.dob ? `DOB: ${esc(h.dob)}<br/>` : ""
+  }${h.doi ? `DOI: ${esc(h.doi)}` : ""}</div></div>`;
+}
 
 // HTML rendering of a deliverable, printed to PDF by Chromium. PDF REFs are
 // in-document links (#mmr-N) so the linked PDF can jump into the appended
@@ -84,12 +111,21 @@ function table(
   return `<table><thead><tr>${head}</tr></thead><tbody>${body}${total}</tbody></table>`;
 }
 
-function section(content: DeliverableContent, s: Section, linked: boolean): string {
+function section(
+  content: DeliverableContent,
+  s: Section,
+  linked: boolean,
+  header?: CaseHeader,
+): string {
   const h = (t?: string) => (t ? `<h2>${esc(t)}</h2>` : "");
   switch (s.kind) {
     case "static":
       return s.id === "guideline"
-        ? `<div class="box"><h3>${esc(s.title ?? "")}</h3><p>${br(s.text)}</p>${generalInstructions(content)}</div>`
+        ? `<div class="box"><h3 class="c"><u>${esc(s.title ?? "")}</u></h3>${s.text
+            .split("\n")
+            .filter((l) => l.trim())
+            .map((l) => `<p class="gl">${segHtml(guidelineLine(l))}</p>`)
+            .join("")}${generalInstructions(content, header)}</div>`
         : `${h(s.title)}<p>${br(staticText(content, s))}</p>`;
     case "fields":
       if (s.id === "general" || (content.service === "DL" && s.id === "inputs")) return "";
@@ -130,25 +166,25 @@ function dataRowsText(s: Extract<Section, { kind: "table" }>) {
   return s.rows.filter((r) => !r.banner).map((r) => r.cells.label ?? "");
 }
 
-function generalInstructions(content: DeliverableContent) {
-  const g = fieldsOf(content, "general");
-  const lines = [g.focusLine?.value, ...(g.extra?.value ?? "").split("\n")].filter((l) =>
-    l?.trim(),
-  );
+function generalInstructions(content: DeliverableContent, header?: CaseHeader) {
+  const lines = generalInstructionLines(content);
   return lines.length
-    ? `<p><b>General Instructions:</b></p><ul>${lines.map((l) => `<li>${esc(l!)}</li>`).join("")}</ul>`
+    ? `<p><b>General Instructions:</b></p><ul>${lines
+        .map((l) => `<li class="just">${segHtml(focusLine(l, header))}</li>`)
+        .join("")}</ul>`
     : "";
 }
 
 export function renderHtml(
   content: DeliverableContent,
-  opts: { watermark?: boolean; linked?: boolean; mmrPages?: number } = {},
+  opts: { linked?: boolean; mmrPages?: number; header?: CaseHeader } = {},
 ): string {
   const linked = !!opts.linked;
+  const isChronology = content.service === "MC" || content.service === "MC_CS";
   const head =
     content.service === "DL"
       ? dlHeader(content)
-      : `<h1>${esc(content.title)}</h1>${content.confidential ? '<p class="c i">Confidential and privileged information</p>' : ""}`;
+      : `${isChronology && opts.header ? chronologyHeaderHtml(opts.header) : ""}<h1>${esc(content.title)}</h1>${content.confidential ? '<p class="c i">Confidential and privileged information</p>' : ""}`;
   const placeholders = linked
     ? Array.from(
         { length: opts.mmrPages ?? 0 },
@@ -175,12 +211,13 @@ export function renderHtml(
   a { color: #000099; text-decoration: none; }
   .comment { color: #FF0000; font-style: italic; margin-top: 4pt; }
   .pb { page-break-before: always; }
-  .wm { position: fixed; top: 45%; left: 0; right: 0; text-align: center; font-size: 48pt; color: rgba(200,0,0,0.12); transform: rotate(-30deg); }
+  .gl { margin: 0 0 8pt; text-align: justify; }
+  .runhead { display: flex; justify-content: space-between; color: #7F7F7F; font-weight: bold; font-style: italic; margin-bottom: 14pt; }
+  .rh-dates { text-align: right; }
   section.mmr { break-before: page; height: 1px; }
   </style></head><body>
-  ${opts.watermark ? '<div class="wm">AI DRAFT — NOT REVIEWED</div>' : ""}
   ${head}
-  ${content.sections.map((s) => section(content, s, linked)).join("\n")}
+  ${content.sections.map((s) => section(content, s, linked, opts.header)).join("\n")}
   ${content.service === "DL" ? '<p style="margin-left:60%">Sincerely,</p><p style="margin-left:60%">______________________</p><p>Enclosure</p>' : ""}
   ${placeholders}
   </body></html>`;

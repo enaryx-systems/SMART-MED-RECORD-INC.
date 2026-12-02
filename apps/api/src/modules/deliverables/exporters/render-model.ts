@@ -135,3 +135,87 @@ export function eventLines(cell: string): EventLine[] {
   }
   return out;
 }
+
+// ------------------------------------------------- chronology look & feel
+// Matches the firm's Medical Chronology/Summary template: patient name top
+// left, DOB / DOI top right, guideline labels in bold underlined navy,
+// "*Comments" and "Illegible Notes" in red bold italic, and the focus line
+// with the case type and date in bold and the patient name bold underlined.
+
+export interface CaseHeader {
+  patient: string;
+  dob: string | null; // MM/DD/YYYY
+  doi: string | null; // MM/DD/YYYY
+  event: string; // "Motor Vehicle Accident"
+}
+
+export interface Seg {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  color?: string;
+}
+
+export const NAVY = "1F3864";
+export const RED = "FF0000";
+
+/** Splits `text` on any of the `marks`, styling each match. */
+function markSegments(
+  text: string,
+  marks: { find: string; style: Omit<Seg, "text"> }[],
+  base: Omit<Seg, "text"> = {},
+): Seg[] {
+  const active = marks.filter((m) => m.find.trim());
+  if (!active.length) return [{ text, ...base }];
+  const out: Seg[] = [];
+  let rest = text;
+  while (rest) {
+    let best: { i: number; m: (typeof active)[number] } | null = null;
+    for (const m of active) {
+      const i = rest.indexOf(m.find);
+      if (i >= 0 && (!best || i < best.i || (i === best.i && m.find.length > best.m.find.length)))
+        best = { i, m };
+    }
+    if (!best) {
+      out.push({ text: rest, ...base });
+      break;
+    }
+    if (best.i > 0) out.push({ text: rest.slice(0, best.i), ...base });
+    out.push({ text: best.m.find, ...base, ...best.m.style });
+    rest = rest.slice(best.i + best.m.find.length);
+  }
+  return out;
+}
+
+/** One guideline line ("*Verbatim summary: …") as styled segments. */
+export function guidelineLine(line: string): Seg[] {
+  const m = /^(\*[^:]+:)(.*)$/.exec(line);
+  const special = [
+    { find: "*Comments", style: { bold: true, italic: true, color: RED } },
+    { find: "Illegible Notes", style: { bold: true, italic: true, color: RED } },
+  ];
+  if (!m) return markSegments(line, special);
+  return [{ text: m[1], bold: true, underline: true, color: NAVY }, ...markSegments(m[2], special)];
+}
+
+/** A General Instructions bullet: italic, with case type/date bold and the name bold underlined. */
+export function focusLine(line: string, header?: CaseHeader): Seg[] {
+  if (!header) return [{ text: line, italic: true }];
+  return markSegments(
+    line,
+    [
+      { find: header.patient, style: { bold: true, underline: true } },
+      { find: header.event, style: { bold: true } },
+      ...(header.doi ? [{ find: header.doi, style: { bold: true } }] : []),
+    ],
+    { italic: true },
+  );
+}
+
+export function generalInstructionLines(content: DeliverableContent): string[] {
+  const g = fieldsOf(content, "general");
+  return [g.focusLine?.value, ...(g.extra?.value ?? "").split("\n")].filter((l) =>
+    l?.trim(),
+  ) as string[];
+}

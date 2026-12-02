@@ -247,7 +247,9 @@ export function buildTemplate(service: ServiceCode, ctx: TemplateContext): Deliv
 
     case "MC":
     case "MC_CS": {
-      const focusLine = `The medical summary focuses on ${event}${doiUs ? ` on ${doiUs}` : ""}, the injuries and clinical condition of ${ctx.patientName} as a result of accident, treatments rendered for the complaints and progress of the condition.`;
+      // Wording as in the firm's template ("focuses on a Motor Vehicle Accident…").
+      const article = /^[aeiou]/i.test(event) ? "an" : "a";
+      const focusLine = `The medical summary focuses on ${article} ${event}${doiUs ? ` on ${doiUs}` : ""}, the injuries and clinical condition of ${ctx.patientName} as the result of the accident, treatments rendered for the complaints and progress of the condition.`;
       const sections: Section[] = [
         {
           id: "guideline",
