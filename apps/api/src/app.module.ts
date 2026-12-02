@@ -21,6 +21,7 @@ import { SettingsModule } from "./common/settings/settings.service";
 import { WorkflowModule } from "./modules/workflow/workflow.module";
 import { DeliverablesModule } from "./modules/deliverables/deliverables.module";
 import { OperationsModule } from "./modules/operations/operations.module";
+import { IndexingModule } from "./modules/indexing/indexing.module";
 
 @Module({
   imports: [
@@ -43,6 +44,7 @@ import { OperationsModule } from "./modules/operations/operations.module";
     DeliverablesModule,
     WorkflowModule,
     OperationsModule,
+    IndexingModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ClerkAuthGuard },

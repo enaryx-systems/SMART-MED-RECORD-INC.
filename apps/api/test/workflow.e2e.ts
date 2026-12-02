@@ -17,6 +17,7 @@ import { WorkflowService } from "../src/modules/workflow/workflow.service";
 import { DeliverablesService } from "../src/modules/deliverables/deliverables.service";
 import { InvoicesService } from "../src/modules/invoices/invoices.service";
 import { CasesService } from "../src/modules/cases/cases.service";
+import { IndexingService } from "../src/modules/indexing/indexing.service";
 import type { AuthUser } from "../src/common/auth/auth-user";
 import type { DeliverableContent } from "../src/modules/deliverables/content";
 
@@ -31,6 +32,7 @@ async function main() {
   const deliverables = app.get(DeliverablesService);
   const invoices = app.get(InvoicesService);
   const cases = app.get(CasesService);
+  const indexing = app.get(IndexingService);
 
   const firm = await prisma.organization.create({ data: { name: `${tag} firm` } });
   const internal = await prisma.organization.create({
@@ -95,6 +97,55 @@ async function main() {
     const mmr = await deliverables.generateMmr(as(admin), c.id);
     assert.equal(mmr.pageCount, 2);
     step("MMR generated (2 stamped pages)");
+
+    // Indexing: form rows validated against the MMR; summary feeds the estimate.
+    const row = { provider: "Synthetic Hospital", occurrence: "ER Record", focus: true };
+    await assert.rejects(
+      () => indexing.create(as(client), c.id, { ...row, date: "2025-06-17", pageRefs: [1] }),
+      /staff/,
+    );
+    await assert.rejects(() =>
+      indexing.create(as(producer), c.id, { ...row, date: "2025-06-17", pageRefs: [1] }),
+    );
+    await assert.rejects(
+      () =>
+        indexing.create(as(admin), c.id, {
+          ...row,
+          occurrence: "Not A Type",
+          date: "2025-06-17",
+          pageRefs: [1],
+        }),
+      /document type/,
+    );
+    await assert.rejects(
+      () => indexing.create(as(admin), c.id, { ...row, date: "2025-06-17", pageRefs: [3] }),
+      /beyond/,
+    );
+    await assert.rejects(() => indexing.create(as(admin), c.id, { ...row, pageRefs: [1] }), /date/);
+    await indexing.create(as(admin), c.id, { ...row, date: "2025-06-17", pageRefs: [1] });
+    await assert.rejects(
+      () => indexing.create(as(admin), c.id, { ...row, date: "2025-06-17", pageRefs: [1, 2] }),
+      /already indexed/,
+    );
+    await indexing.create(as(admin), c.id, {
+      ...row,
+      occurrence: "Medical Bills",
+      focus: false,
+      dateUnknown: true,
+      handwritten: "Handwritten",
+      pageRefs: [2],
+    });
+    const idx = await indexing.get(as(admin), c.id);
+    assert.equal(idx.summary.indexedPages, 2);
+    assert.equal(idx.summary.unindexedCount, 0);
+    assert.equal(idx.summary.focusPages, 1);
+    assert.equal(idx.summary.nonFocusPages, 1);
+    assert.equal(idx.summary.handwrittenPages, 1);
+    assert.equal(idx.summary.phaseIV.length, 2);
+    assert.ok(idx.providers.case.includes("Synthetic Hospital"));
+    const wb = await indexing.exportXlsx(as(admin), c.id);
+    assert.ok(wb.bytes.length > 3000);
+    step("indexing: validation, coverage, Phase I/III/IV summary, 4-sheet workbook");
     await assert.rejects(() => workflow.approve(as(client), c.id, "127.0.0.1"));
     await workflow.saveEstimate(as(admin), c.id, {
       focusPages: 2,

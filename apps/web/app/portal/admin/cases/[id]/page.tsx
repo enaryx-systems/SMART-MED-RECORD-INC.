@@ -31,6 +31,7 @@ import { EstimateApproval, EstimateBuilder } from "@/components/portal/estimate-
 import { CaseActionsCard } from "@/components/portal/case-actions-card";
 import { MissingRecordsCard } from "@/components/portal/missing-records-card";
 import { CaseEmailLog } from "@/components/portal/case-email-log";
+import { IndexingCard } from "@/components/portal/indexing-card";
 
 export default function AdminCaseDetailPage() {
   const params = useParams<{ id: string }>();
@@ -134,6 +135,9 @@ export default function AdminCaseDetailPage() {
       <CaseActionsCard data={data} />
       {["RECORDS_RECEIVED", "AWAITING_APPROVAL"].includes(data.status) && (
         <EstimateBuilder data={data} />
+      )}
+      {!["DRAFT", "RECORDS_REQUESTED"].includes(data.status) && (
+        <IndexingCard caseId={caseId} editable={!["CANCELED", "CLOSED"].includes(data.status)} />
       )}
       <EstimateApproval data={data} onBehalf />
       <ServicesPanel data={data} mode="admin" />

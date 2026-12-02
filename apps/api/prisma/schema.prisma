@@ -255,6 +255,7 @@ model Case {
   invoiceLineItem      InvoiceLineItem?
   summary              CaseSummary?
   lines                OrderLine[]
+  indexEntries         IndexEntry[]
   missingRecords       MissingRecord[]
   emails               EmailLog[]
 }
@@ -530,4 +531,29 @@ model CaseNumberSequence {
 model InvoiceNumberSequence {
   id    Int @id @default(1)
   value Int @default(0)
+}
+
+// One row of the case's Indexing sheet: a document inside the merged records
+// (Build Spec §8.3). Drives the estimate (focus / non-focus / handwritten
+// pages), MMR bookmarks and the Indexing workbook export.
+model IndexEntry {
+  id               String    @id @default(cuid())
+  caseId           String
+  case             Case      @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  date             DateTime? @db.Date
+  dateUnknown      Boolean   @default(false)
+  provider         String
+  occurrence       String
+  occurrenceDetail String?
+  pageRefs         Int[]
+  pageCount        Int
+  focus            Boolean   @default(true)
+  handwritten      String?
+  duplicateOf      String?
+  generalComment   String?   @db.Text
+  codedById        String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([caseId])
 }

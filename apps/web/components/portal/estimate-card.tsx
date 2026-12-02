@@ -12,6 +12,7 @@ import {
   sendEstimate,
 } from "@/lib/api/workflow";
 import type { PortalSettings } from "@/lib/types/deliverable";
+import { fetchCaseIndex } from "@/lib/api/indexing";
 import type { Case } from "@/lib/types/portal";
 import { formatCents, usDate } from "@/lib/types/deliverable";
 import { SERVICE_BY_CODE } from "@/lib/data/service-catalog";
@@ -115,6 +116,22 @@ export function EstimateBuilder({ data }: { data: Case }) {
   });
   const [error, setError] = useState("");
   const { data: settings } = useQuery({ queryKey: ["settings"], queryFn: fetchSettings });
+  const { data: index } = useQuery({
+    queryKey: ["case-index", data.id],
+    queryFn: () => fetchCaseIndex(data.id),
+  });
+  const fillFromIndex = () => {
+    if (!index) return;
+    const s = index.summary;
+    setError("");
+    setForm((f) => ({
+      ...f,
+      focusPages: s.focusPages,
+      nonFocusPages: s.nonFocusPages,
+      handwrittenPages: s.handwrittenPages,
+      poorQualityPages: s.poorQualityPages,
+    }));
+  };
   const defaultRate = settings ? settings.hourlyRateCents / 100 : null;
   const rushPct = data.deliverySpeed === "EXPEDITED" ? (settings?.rushPct ?? 0) : 0;
   const preview = useMemo(
@@ -191,6 +208,16 @@ export function EstimateBuilder({ data }: { data: Case }) {
       <div className="mb-4 flex items-center gap-2">
         <Calculator size={18} className="text-emerald" />
         <h3 className="text-lg font-semibold text-pine">Estimate calculator</h3>
+        {editable && index && index.entries.length > 0 && (
+          <button
+            type="button"
+            onClick={fillFromIndex}
+            className="ml-2 rounded-lg border border-pine/25 px-2.5 py-1 text-xs font-semibold text-pine hover:bg-mint"
+            title="Focus, non-focus, handwritten and image-quality pages from the Indexing table"
+          >
+            Fill from index ({index.summary.totalPages} pages)
+          </button>
+        )}
         {data.estimateSentAt && (
           <span className="ml-auto rounded-full bg-gold/15 px-2.5 py-1 text-[11px] font-semibold text-gold">
             Sent {new Date(data.estimateSentAt).toLocaleDateString()}

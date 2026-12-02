@@ -11,6 +11,7 @@ import { CaseProgressCard } from "@/components/portal/case-progress-card";
 import { ServicesPanel } from "@/components/portal/services-panel";
 import { MissingRecordsCard } from "@/components/portal/missing-records-card";
 import { DocumentList } from "@/components/portal/document-list";
+import { IndexingCard } from "@/components/portal/indexing-card";
 import { CaseTimeline } from "@/components/portal/case-timeline";
 
 /** Case page for producers, reviewers and auditors (their assigned cases). */
@@ -48,6 +49,9 @@ export function StaffCaseView() {
         onHoldReason={data.onHoldReason}
       />
       <ServicesPanel data={data} mode="staff" />
+      {!["DRAFT", "RECORDS_REQUESTED"].includes(data.status) && (
+        <IndexingCard caseId={caseId} editable={!["CANCELED", "CLOSED"].includes(data.status)} />
+      )}
       <MissingRecordsCard caseId={caseId} mode="staff" />
       <CaseOverview data={data} showOrganization />
       <CaseSummaryCard caseId={caseId} canGenerate />
