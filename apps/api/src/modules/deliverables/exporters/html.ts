@@ -4,6 +4,7 @@ import {
   cellText,
   columnTotal,
   demandDamages,
+  eventLines,
   fieldsOf,
   proseRef,
   staticText,
@@ -26,6 +27,18 @@ function refLinks(pages: number[], linked: boolean) {
     .map((run) => `<a href="#mmr-${run.split("-")[0]}">${esc(run)}</a>`)
     .join(", ");
 }
+
+/** MEDICAL EVENTS: visit title bold + underlined, block labels bold. */
+const eventsHtml = (cell: string) =>
+  eventLines(cell)
+    .map((l) =>
+      l.kind === "title"
+        ? `<b><u>${esc(l.text)}</u></b>`
+        : l.kind === "label"
+          ? `<b>${esc(l.label)}:</b>${l.rest ? ` ${esc(l.rest)}` : ""}`
+          : esc(l.text),
+    )
+    .join("<br/>");
 
 const comment = (c?: string) => (c?.trim() ? `<div class="comment">*Comments: ${br(c)}</div>` : "");
 
@@ -50,7 +63,8 @@ function table(
         .map((c, i) => {
           const v = cellText(c.type, r.cells[c.key]);
           const extra = i === cols.length - 1 ? comment(r.comment) : "";
-          return `<td${c.type === "money" ? ' class="num"' : ""}>${br(v)}${extra}</td>`;
+          const body = c.key === "events" ? eventsHtml(v) : br(v);
+          return `<td${c.type === "money" ? ' class="num"' : ""}>${body}${extra}</td>`;
         })
         .join("");
       return `<tr>${s.serial ? `<td>${n}</td>` : ""}${cells}${s.pdfRefHeader ? `<td class="ref">${refLinks(r.pageRefs, linked)}</td>` : ""}</tr>`;

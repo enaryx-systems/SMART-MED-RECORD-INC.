@@ -185,9 +185,18 @@ async function main() {
     await workflow.acknowledge(as(producer), lineId);
     c = await cases.findOne(as(admin), c.id);
     assert.equal(c.status, "IN_PROCESSING");
+    // Fill from index: the LOI gets one row per post-injury visit; running it
+    // again adds nothing. The Word view renders the same layout as downloads.
+    await assert.rejects(() => workflow.submitLine(as(producer), lineId), /content/);
+    const filled = await deliverables.prefill(as(producer), lineId);
+    assert.equal(filled.added, 1);
+    assert.equal((await deliverables.prefill(as(producer), lineId)).added, 0);
+    await assert.rejects(() => deliverables.prefill(as(reviewer), lineId));
+    const html = await deliverables.preview(as(producer), lineId);
+    assert.match(html, /06\/17\/2025/);
+    step("fill from index (rows in date order, re-run safe) + Word view preview");
     let ws = await deliverables.workspace(as(producer), lineId);
     assert.ok(ws.canEdit && ws.deliverable?.content);
-    await assert.rejects(() => workflow.submitLine(as(producer), lineId), /content/);
     const content = ws.deliverable!.content as DeliverableContent;
     const table = content.sections[0];
     assert.equal(table.kind, "table");

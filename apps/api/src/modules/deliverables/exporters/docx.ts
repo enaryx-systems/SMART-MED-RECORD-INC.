@@ -19,6 +19,7 @@ import {
   cellText,
   columnTotal,
   demandDamages,
+  eventLines,
   fieldsOf,
   proseRef,
   staticText,
@@ -49,20 +50,37 @@ const run = (
 
 /** Multi-line text as runs with line breaks. */
 const lines = (text: string, o: Parameters<typeof run>[1] = {}) =>
-  text
-    .split("\n")
-    .map(
-      (l, i) =>
-        new TextRun({
-          text: l,
-          font: FONT,
-          size: (o?.size ?? 11) * 2,
-          bold: o?.bold,
-          italics: o?.italics,
-          color: o?.color,
-          break: i > 0 ? 1 : undefined,
-        }),
-    );
+  text.split("\n").map(
+    (l, i) =>
+      new TextRun({
+        text: l,
+        font: FONT,
+        size: (o?.size ?? 11) * 2,
+        bold: o?.bold,
+        italics: o?.italics,
+        color: o?.color,
+        break: i > 0 ? 1 : undefined,
+      }),
+  );
+
+/** MEDICAL EVENTS runs: visit title bold + underlined, block labels bold. */
+const eventRuns = (cell: string) =>
+  eventLines(cell).flatMap((l, i) => {
+    const brk = i > 0 ? 1 : undefined;
+    const mk = (text: string, o: { bold?: boolean; underline?: boolean } = {}, first = true) =>
+      new TextRun({
+        text,
+        font: FONT,
+        size: 22,
+        bold: o.bold,
+        underline: o.underline ? {} : undefined,
+        break: first ? brk : undefined,
+      });
+    if (l.kind === "title") return [mk(l.text, { bold: true, underline: true })];
+    if (l.kind === "label")
+      return [mk(`${l.label}:`, { bold: true }), ...(l.rest ? [mk(` ${l.rest}`, {}, false)] : [])];
+    return [mk(l.text)];
+  });
 
 const para = (
   children: TextRun[],
@@ -136,7 +154,7 @@ function tableSection(content: DeliverableContent, s: Extract<Section, { kind: "
         ...(s.serial ? [cell([para([run(String(n))])])] : []),
         ...cols.map((c, i) => {
           const value = cellText(c.type, r.cells[c.key]);
-          const children = [para(lines(value))];
+          const children = [para(c.key === "events" ? eventRuns(value) : lines(value))];
           if (i === cols.length - 1) children.push(...commentPara(r.comment));
           return cell(children);
         }),

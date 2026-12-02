@@ -30,6 +30,7 @@ import { renderDocx } from "./exporters/docx";
 import { renderXlsx } from "./exporters/xlsx";
 import { buildExhibits, buildMmr, htmlToPdf, linkedPdf } from "./exporters/pdf";
 import { fileBaseName } from "./exporters/render-model";
+import { PREFILL_SERVICES, prefillFromIndex } from "./prefill";
 
 export type ExportFormat = "XLSX" | "DOCX" | "PDF" | "PDF_LINKED";
 
@@ -291,6 +292,66 @@ export class DeliverablesService {
     });
     const fresh = await this.prisma.deliverable.findUnique({ where: { id: working.id } });
     return { id: fresh!.id, version: fresh!.version, updatedAt: fresh!.updatedAt, content: merged };
+  }
+
+  /**
+   * "Fill from index": adds the template rows built from the case's Indexing
+   * table (date-sorted visits, PDF REFs, block labels). Only adds rows; never
+   * overwrites what a producer already wrote.
+   */
+  async prefill(user: AuthUser, lineId: string, baseUpdatedAt?: string) {
+    const line = await this.lineFor(user, lineId);
+    if (!PREFILL_SERVICES.has(line.service))
+      throw new BadRequestException("This service isn't filled from the index.");
+    if (!this.canEdit(user, line))
+      throw new ForbiddenException("You can't edit this service at its current stage.");
+    const entries = await this.prisma.indexEntry.findMany({ where: { caseId: line.caseId } });
+    if (entries.length === 0)
+      throw new BadRequestException(
+        "The case has no index rows yet — index the merged records first.",
+      );
+    const working = await this.ensureWorkingVersion(line);
+    if (baseUpdatedAt && working.updatedAt.toISOString() !== new Date(baseUpdatedAt).toISOString())
+      throw new ConflictException("Save or reload your changes before filling from the index.");
+
+    const coderIds = [...new Set(entries.map((e) => e.codedById).filter(Boolean) as string[])];
+    const coders = coderIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: coderIds } },
+          select: { id: true, name: true },
+        })
+      : [];
+    const names = new Map(coders.map((c) => [c.id, c.name]));
+    const options = (line.case.serviceOptions ?? {}) as {
+      chronologyFocus?: "POST_INJURY" | "PRIOR_AND_POST";
+    };
+    const result = prefillFromIndex(this.parse(working.content), entries, {
+      dateOfInjury: line.case.dateOfInjury ? line.case.dateOfInjury.toISOString() : null,
+      eventLabel: CASE_TYPE_LABEL[line.case.caseType] ?? "Injury",
+      chronologyFocus: options.chronologyFocus,
+      coderName: (id) => (id ? (names.get(id) ?? "") : ""),
+    });
+    const res = await this.prisma.deliverable.updateMany({
+      where: { id: working.id, releasedAt: null, updatedAt: working.updatedAt },
+      data: { content: result.content as unknown as Prisma.InputJsonValue },
+    });
+    if (res.count !== 1)
+      throw new ConflictException("Someone else changed this service. Reload and try again.");
+    void this.audit.log(user, {
+      action: "deliverable.prefill",
+      caseId: line.caseId,
+      target: `${line.service} +${result.added}`,
+    });
+    return { added: result.added, skippedPrior: result.skippedPrior };
+  }
+
+  /** Read-only page preview (the same layout the Word/PDF download uses). */
+  async preview(user: AuthUser, lineId: string) {
+    const line = await this.lineFor(user, lineId);
+    const deliverable =
+      user.role === Role.CLIENT ? await this.latestReleased(line.id) : await this.latest(line.id);
+    if (!deliverable) throw new NotFoundException("There is nothing to preview yet.");
+    return renderHtml(this.parse(deliverable.content), { watermark: !deliverable.releasedAt });
   }
 
   async hasLineContent(line: LineWithCase) {

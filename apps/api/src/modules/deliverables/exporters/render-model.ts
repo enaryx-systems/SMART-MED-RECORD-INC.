@@ -75,3 +75,63 @@ export function fileBaseName(content: DeliverableContent, serviceName: string) {
     ? `Deposition Summary of ${safe(fieldsOf(content, "caption").deponent?.value || content.patient)}`
     : `${safe(serviceName)} - ${safe(content.patient)}`;
 }
+
+/** Block labels the chronology's MEDICAL EVENTS cell uses (Build Spec §8.5). */
+const EVENT_LABELS = new Set([
+  "Chief Complaint",
+  "History of Present Illness",
+  "Physical Examination",
+  "Assessment",
+  "Plan",
+  "Vitals",
+  "Review of Systems",
+  "Medications",
+  "Procedure",
+  "Disposition",
+  "Indication",
+  "Findings",
+  "Impression",
+  "Technique",
+  "Subjective",
+  "Objective",
+  "Goals",
+  "Pre-operative Diagnosis",
+  "Post-operative Diagnosis",
+  "Anesthesia",
+  "Results",
+  "Diagnosis",
+  "Illegible Notes",
+]);
+
+export type EventLine =
+  | { kind: "title"; text: string }
+  | { kind: "label"; label: string; rest: string }
+  | { kind: "text"; text: string };
+
+/**
+ * Splits a MEDICAL EVENTS cell into styled lines: the visit title opening each
+ * entry ("Emergency Room Visit:") is bold + underlined, block labels
+ * ("Chief Complaint:") are bold, everything else is the verbatim text.
+ */
+export function eventLines(cell: string): EventLine[] {
+  const out: EventLine[] = [];
+  let startOfEntry = true;
+  for (const raw of cell.split("\n")) {
+    const line = raw.trimEnd();
+    if (!line.trim()) {
+      out.push({ kind: "text", text: "" });
+      startOfEntry = out.length < 2 || out[out.length - 2]?.kind === "text";
+      continue;
+    }
+    const m = /^([A-Za-z][A-Za-z /()-]{1,60}):(.*)$/.exec(line);
+    if (m && EVENT_LABELS.has(m[1].trim())) {
+      out.push({ kind: "label", label: m[1].trim(), rest: m[2].trim() });
+    } else if (startOfEntry && line.endsWith(":") && line.length <= 120) {
+      out.push({ kind: "title", text: line });
+    } else {
+      out.push({ kind: "text", text: line });
+    }
+    startOfEntry = false;
+  }
+  return out;
+}

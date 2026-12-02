@@ -36,6 +36,12 @@ class SaveContentDto {
   baseUpdatedAt!: string;
 }
 
+class PrefillDto {
+  @IsOptional()
+  @IsDateString()
+  baseUpdatedAt?: string;
+}
+
 class CommentDto {
   @IsString()
   @MinLength(1)
@@ -87,6 +93,26 @@ export class DeliverablesController {
   @Put("lines/:id/content")
   save(@CurrentUser() user: AuthUser, @Param("id") id: string, @Body() dto: SaveContentDto) {
     return this.deliverables.save(user, id, dto);
+  }
+
+  @Roles(Role.ADMIN, Role.PRODUCER, Role.REVIEWER, Role.AUDITOR)
+  @Post("lines/:id/prefill-index")
+  prefill(@CurrentUser() user: AuthUser, @Param("id") id: string, @Body() dto: PrefillDto) {
+    return this.deliverables.prefill(user, id, dto.baseUpdatedAt);
+  }
+
+  @Roles(...VIEWERS)
+  @Get("lines/:id/preview")
+  async preview(@CurrentUser() user: AuthUser, @Param("id") id: string, @Res() res: Response) {
+    const html = await this.deliverables.preview(user, id);
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("Cache-Control", "no-store");
+    // Rendered from our own escaped template; never scripts.
+    res.setHeader(
+      "Content-Security-Policy",
+      "default-src 'none'; style-src 'unsafe-inline'; img-src data:",
+    );
+    res.end(html);
   }
 
   @Roles(...VIEWERS)

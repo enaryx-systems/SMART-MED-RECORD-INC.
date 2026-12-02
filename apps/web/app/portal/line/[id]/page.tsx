@@ -8,6 +8,9 @@ import {
   AlertTriangle,
   ArrowLeft,
   BadgeCheck,
+  FileType2,
+  ListPlus,
+  PencilLine,
   CheckCircle2,
   Clock,
   FileText,
@@ -21,6 +24,9 @@ import {
 } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
 import {
+  PREFILL_SERVICES,
+  fetchPreviewHtml,
+  prefillFromIndex,
   acknowledgeLine,
   addLineComment,
   auditLine,
@@ -334,6 +340,8 @@ export default function LineWorkspacePage() {
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [saveError, setSaveError] = useState("");
   const [panel, setPanel] = useState<"source" | "comments" | "qa" | "history">("source");
+  const [view, setView] = useState<"edit" | "word">("edit");
+  const [prefillNote, setPrefillNote] = useState("");
   const [page, setPage] = useState(1);
   const [actionError, setActionError] = useState("");
   const [readThrough, setReadThrough] = useState(false);
@@ -414,6 +422,34 @@ export default function LineWorkspacePage() {
       refresh();
     },
     onError: (err) => setActionError(err instanceof ApiError ? err.message : "Action failed."),
+  });
+
+  // "Fill from index": save local edits first, then add the template rows
+  // built from the case's Indexing table and reload the working version.
+  const prefill = useMutation({
+    mutationFn: async () => {
+      if (!(await flush())) throw new ApiError("Save your changes first.", 409);
+      return prefillFromIndex(lineId, base || undefined);
+    },
+    onSuccess: (r) => {
+      setActionError("");
+      setPrefillNote(
+        r.added
+          ? `Added ${r.added} row${r.added > 1 ? "s" : ""} from the index, in date order.${r.skippedPrior ? ` ${r.skippedPrior} visit(s) before the injury left out (post-injury order).` : ""} Type the verbatim text into each block.`
+          : "Nothing new to add — every indexed visit is already here.",
+      );
+      dirtyRef.current = false;
+      queryClient.invalidateQueries({ queryKey: ["workspace", lineId] });
+    },
+    onError: (err) =>
+      setActionError(err instanceof ApiError ? err.message : "Could not fill from the index."),
+  });
+
+  // Word view: the server renders the same page layout as the downloads.
+  const { data: previewHtml, isFetching: previewLoading } = useQuery({
+    queryKey: ["preview", lineId, ws?.deliverable?.updatedAt, saveState === "saved"],
+    queryFn: () => fetchPreviewHtml(lineId),
+    enabled: view === "word" && !!ws?.deliverable,
   });
 
   const progress = useMemo(() => verificationProgress(content?.sections ?? []), [content]);
@@ -667,6 +703,65 @@ export default function LineWorkspacePage() {
             </div>
           )}
           {content && (
+            <div className="-mt-2 flex flex-wrap items-center gap-2 border-b border-mint pb-3">
+              <div className="flex overflow-hidden rounded-lg border border-pine/20 text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setView("edit")}
+                  className={`flex items-center gap-1 px-3 py-1.5 ${view === "edit" ? "bg-pine text-white" : "bg-white text-pine hover:bg-mint"}`}
+                >
+                  <PencilLine size={13} /> {editable ? "Edit" : "Structured"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void flush();
+                    setView("word");
+                  }}
+                  className={`flex items-center gap-1 px-3 py-1.5 ${view === "word" ? "bg-pine text-white" : "bg-white text-pine hover:bg-mint"}`}
+                >
+                  <FileType2 size={13} /> Word view
+                </button>
+              </div>
+              {editable && PREFILL_SERVICES.has(line.service) && (
+                <Button
+                  variant="secondary"
+                  size="md"
+                  disabled={prefill.isPending}
+                  onClick={() => prefill.mutate()}
+                  title="Add a row for every indexed visit, sorted by date, with PDF REFs and block labels"
+                >
+                  <ListPlus size={14} /> {prefill.isPending ? "Filling…" : "Fill from index"}
+                </Button>
+              )}
+              {ws.formats.includes("DOCX") && (
+                <span className="ml-auto text-[11px] text-ink/50">
+                  Download as Word from the bar above
+                </span>
+              )}
+              {prefillNote && (
+                <p className="w-full rounded-lg bg-mint/50 px-3 py-2 text-xs text-pine">
+                  {prefillNote}
+                </p>
+              )}
+            </div>
+          )}
+          {content && view === "word" && (
+            <div className="rounded-xl bg-[#e9ecef] p-4">
+              {previewLoading && !previewHtml && (
+                <p className="text-sm text-ink/50">Rendering page…</p>
+              )}
+              {previewHtml && (
+                <iframe
+                  title="Word view"
+                  sandbox=""
+                  srcDoc={previewHtml}
+                  className="mx-auto block h-[80vh] w-full max-w-[850px] rounded bg-white shadow-[0_4px_20px_rgba(0,0,0,0.15)]"
+                />
+              )}
+            </div>
+          )}
+          {content && view === "edit" && (
             <>
               <div className="border-b border-mint pb-4 text-center">
                 <h2 className="text-lg font-bold text-pine">{content.title}</h2>
