@@ -15,7 +15,7 @@ import { InvoiceDetailModal } from "@/components/portal/invoice-detail-modal";
 import { ServicesPanel } from "@/components/portal/services-panel";
 import { EstimateApproval } from "@/components/portal/estimate-card";
 import { MissingRecordsCard } from "@/components/portal/missing-records-card";
-import { MmrButton } from "@/components/portal/mmr-drawer";
+import { MmrButton } from "@/components/portal/mmr-split";
 import type { Invoice } from "@/lib/types/portal";
 
 const TERMINAL = new Set(["CLOSED", "CANCELED"]);
@@ -52,7 +52,7 @@ export default function ClientCaseDetailPage() {
         description="Everything about this matter in one place — approve, follow progress, read and download each service."
         actions={
           data.mmrPageCount > 0 ? (
-            <MmrButton caseId={caseId} pageCount={data.mmrPageCount} />
+            <MmrButton caseId={caseId} pageCount={data.mmrPageCount} label={data.caseNumber} />
           ) : undefined
         }
       />

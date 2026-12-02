@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FileStack, Pause, Play, PlayCircle, XCircle } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
 import { cancelCase, generateMmr, holdCase, resumeCase, startProcessing } from "@/lib/api/workflow";
-import { MmrButton } from "@/components/portal/mmr-drawer";
+import { MmrButton } from "@/components/portal/mmr-split";
 import type { Case } from "@/lib/types/portal";
 import { Button } from "@/components/portal/button";
 
@@ -117,7 +117,7 @@ export function CaseActionsCard({ data }: { data: Case }) {
                 ? "Regenerate merged records"
                 : "Generate merged records"}
           </Button>
-          <MmrButton caseId={data.id} pageCount={data.mmrPageCount} />
+          <MmrButton caseId={data.id} pageCount={data.mmrPageCount} label={data.caseNumber} />
           {data.status === "APPROVED_ASSIGNED" && (
             <Button size="md" disabled={start.isPending} onClick={() => start.mutate()}>
               <PlayCircle size={14} /> Start processing

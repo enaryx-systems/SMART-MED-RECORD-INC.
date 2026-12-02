@@ -6,6 +6,7 @@ import { Poppins } from "next/font/google";
 import { ClerkProvider, useClerk } from "@clerk/nextjs";
 import { PortalSidebar } from "@/components/portal/sidebar";
 import { PortalHeader } from "@/components/portal/header";
+import { MmrSplitPanel, MmrSplitProvider } from "@/components/portal/mmr-split";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { isAllowed, ROLE_HOME } from "@/lib/auth/role-routes";
 
@@ -76,14 +77,18 @@ function PortalLayoutInner({ children }: { children: React.ReactNode }) {
       className={`portal-shell flex h-screen flex-col overflow-hidden bg-[linear-gradient(145deg,#f1e5c6_0%,#d9ede1_45%,#b9dac7_100%)] ${poppins.variable}`}
     >
       <PortalHeader user={user} onLogout={onLogout} />
-      <div className="flex flex-1 overflow-hidden">
-        <Suspense fallback={null}>
-          <PortalSidebar role={user.role} />
-        </Suspense>
-        <main className="no-scrollbar flex-1 overflow-y-auto px-4 py-6 lg:px-6 lg:py-8">
-          {children}
-        </main>
-      </div>
+      <MmrSplitProvider>
+        <div className="flex flex-1 overflow-hidden">
+          <Suspense fallback={null}>
+            <PortalSidebar role={user.role} />
+          </Suspense>
+          <main className="no-scrollbar min-w-0 flex-1 overflow-y-auto px-4 py-6 lg:px-6 lg:py-8">
+            {children}
+          </main>
+          {/* Merged records docked beside the page (split screen). */}
+          <MmrSplitPanel />
+        </div>
+      </MmrSplitProvider>
     </div>
   );
 }

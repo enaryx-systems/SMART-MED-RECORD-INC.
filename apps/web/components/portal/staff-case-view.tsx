@@ -3,7 +3,7 @@
 import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { fetchCase } from "@/lib/api/client";
-import { MmrButton } from "@/components/portal/mmr-drawer";
+import { MmrButton } from "@/components/portal/mmr-split";
 import { PageHeader } from "@/components/portal/page-header";
 import { CaseOverview } from "@/components/portal/case-overview";
 import { CaseSummaryCard } from "@/components/portal/case-summary-card";
@@ -38,7 +38,7 @@ export function StaffCaseView() {
         description="Open a service's workspace to produce, review or audit it."
         actions={
           data.mmrPageCount > 0 ? (
-            <MmrButton caseId={caseId} pageCount={data.mmrPageCount} />
+            <MmrButton caseId={caseId} pageCount={data.mmrPageCount} label={data.caseNumber} />
           ) : undefined
         }
       />

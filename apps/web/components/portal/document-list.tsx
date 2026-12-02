@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronDown,
+  Columns2,
   Download,
   Eye,
   EyeOff,
@@ -20,6 +21,7 @@ import {
   uploadDocument,
 } from "@/lib/api/client";
 import { getAuthToken } from "@/lib/auth/token";
+import { useMmrSplit } from "@/components/portal/mmr-split";
 import { useCaseRealtime } from "@/lib/realtime/use-case-realtime";
 import type { CaseDocument, ExtractionStatus } from "@/lib/types/portal";
 import { Dropzone } from "@/components/portal/dropzone";
@@ -176,6 +178,34 @@ function DocRow({
 }) {
   const [viewUrl, setViewUrl] = useState<string | null>(null);
   const [viewLoading, setViewLoading] = useState(false);
+  const [sideLoading, setSideLoading] = useState(false);
+  const split = useMmrSplit();
+  const showingBeside = split.doc?.key === doc.id;
+
+  async function openBeside() {
+    if (showingBeside) {
+      split.close();
+      return;
+    }
+    setSideLoading(true);
+    try {
+      const token = await getAuthToken();
+      if (!token) return;
+      const res = await fetch(downloadUrl(caseId, doc.id), {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return;
+      const blob = await res.blob();
+      split.openDoc({
+        url: URL.createObjectURL(blob),
+        fileName: doc.fileName,
+        mimeType: doc.mimeType,
+        key: doc.id,
+      });
+    } finally {
+      setSideLoading(false);
+    }
+  }
 
   useEffect(() => {
     return () => {
@@ -241,6 +271,25 @@ function DocRow({
                 <Eye size={14} />
               )}
               {viewUrl ? "Hide" : "View"}
+            </button>
+            <button
+              type="button"
+              onClick={openBeside}
+              disabled={sideLoading}
+              title="Open beside the page (split screen)"
+              className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors duration-fast ${
+                showingBeside
+                  ? "bg-emerald text-white"
+                  : "text-ink/60 hover:bg-mint hover:text-emerald"
+              }`}
+              aria-label={`${showingBeside ? "Close" : "Open"} ${doc.fileName} beside the page`}
+            >
+              {sideLoading ? (
+                <Loader2 size={14} className="animate-spin" />
+              ) : (
+                <Columns2 size={14} />
+              )}
+              {showingBeside ? "Close side view" : "Side by side"}
             </button>
             <a
               href={downloadUrl(caseId, doc.id)}
