@@ -10,6 +10,9 @@ const portalEnabled = process.env.NEXT_PUBLIC_PORTAL_ENABLED === "true";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // apps/web is its own pnpm install (CLAUDE.md); pin Turbopack's root here so
+  // it doesn't pick the repo-root lockfile and watch the API's files too.
+  turbopack: { root: __dirname },
   experimental: {
     clientTraceMetadata: ["sentry-trace", "baggage"],
   },
