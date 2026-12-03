@@ -58,22 +58,22 @@ export function NotificationBell() {
         aria-haspopup="true"
         aria-expanded={open}
         aria-label="Notifications"
-        className={`relative flex h-11 w-11 items-center justify-center rounded-xl transition-colors duration-fast ${
+        className={`relative flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-fast ${
           open ? "bg-mint/60 text-emerald" : "text-ink/50 hover:bg-mint/40 hover:text-ink"
         }`}
       >
-        <Bell size={19} />
+        <Bell size={18} />
         {total > 0 && (
-          <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
+          <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-2xs font-bold text-white">
             {total > 9 ? "9+" : total}
           </span>
         )}
       </button>
 
       {open && (
-        <div className="absolute right-0 top-[calc(100%+10px)] z-popover w-96 max-w-[92vw] overflow-hidden rounded-2xl border-[1.5px] border-pine/30 bg-white shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]">
+        <div className="portal-popover absolute right-0 top-[calc(100%+10px)] z-popover w-96 max-w-[92vw] overflow-hidden">
           <div className="border-b border-mint px-5 py-3">
-            <h3 className="text-sm font-bold text-pine">Notifications</h3>
+            <h3 className="portal-card-title text-pine">Notifications</h3>
           </div>
 
           <div className="no-scrollbar max-h-96 overflow-y-auto">
@@ -85,7 +85,7 @@ export function NotificationBell() {
 
             {newCases.length > 0 && (
               <div className="px-2 pt-2">
-                <div className="px-3 pb-1.5 text-[11px] font-bold uppercase tracking-wide text-emerald">
+                <div className="px-3 pb-1.5 text-xs font-bold uppercase tracking-wide text-emerald">
                   New submissions
                 </div>
                 {newCases.map((c) => (
@@ -111,7 +111,7 @@ export function NotificationBell() {
 
             {dueSoon.length > 0 && (
               <div className="px-2 pb-2 pt-2">
-                <div className="px-3 pb-1.5 text-[11px] font-bold uppercase tracking-wide text-gold">
+                <div className="px-3 pb-1.5 text-xs font-bold uppercase tracking-wide text-gold">
                   Due soon
                 </div>
                 {dueSoon.map(({ case: c, urgency }) => (

@@ -16,19 +16,19 @@ import {
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { formatPdfRef, localToday, parsePdfRef, usDate } from "@/lib/types/deliverable";
 import { useMmrSplit } from "@/components/portal/mmr-split";
-import { Button } from "@/components/portal/button";
+import { Button, IconButton, SegmentedControl } from "@/components/portal/button";
+import { Dropdown } from "@/components/ui/dropdown";
+import { DatePicker } from "@/components/ui/date-picker";
+import { Combobox } from "@/components/ui/combobox";
 
-// Indexing sheet as a form: the template's ten columns are the form's fields
-// (Occurrence is a dropdown of the fixed document-type list), each submitted
-// form becomes one row of the index below. F/NF is required — yellow in the
-// firm's template. Page Count is calculated from the PDF REF.
+// Indexing sheet as a form: the template's columns are labelled fields in
+// one card (Occurrence is a dropdown of the fixed document-type list); each
+// added document becomes one row of the index table below. F/NF is required
+// — yellow in the firm's template. Page Count is calculated from the PDF REF.
 
-const card =
-  "rounded-2xl border-[1.5px] border-pine/30 bg-white p-6 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]";
-const INPUT =
-  "w-full rounded-md border border-pine/25 bg-white px-2 py-2 text-xs text-ink outline-none focus:border-emerald focus:ring-2 focus:ring-emerald/15 disabled:bg-mint/30";
+const card = "portal-card portal-card-pad";
 const HEAD =
-  "border border-white/30 bg-[#0066CC] px-2 py-2 text-center text-[11px] font-bold leading-tight text-white";
+  "border border-white/30 bg-[#0066CC] px-2 py-2 text-center text-xs font-bold leading-tight text-white";
 
 const COLUMNS = [
   { key: "date", label: "Date", required: true, width: "w-[9.5rem]" },
@@ -42,6 +42,31 @@ const COLUMNS = [
   { key: "general", label: "General Comments", width: "w-44" },
   { key: "coder", label: "Coded By", width: "w-32" },
 ] as const;
+
+const BIG = "portal-input";
+
+/** A labelled form field: label above, required marked with a red asterisk. */
+function Field({
+  label,
+  required,
+  className = "",
+  children,
+}: {
+  label: string;
+  required?: boolean;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className={className}>
+      <span className="portal-field-label">
+        {label}
+        {required && <span className="ml-0.5 text-red-500">*</span>}
+      </span>
+      {children}
+    </div>
+  );
+}
 
 const hhmm = (h: number) => {
   const mins = Math.round(h * 60);
@@ -103,8 +128,7 @@ export function IndexingCard({ caseId, editable }: { caseId: string; editable: b
   const [error, setError] = useState("");
   const [order, setOrder] = useState<"mmr" | "date">("mmr");
   const [showMissing, setShowMissing] = useState(false);
-  const occurrenceRef = useRef<HTMLSelectElement>(null);
-
+  const refsRef = useRef<HTMLInputElement>(null);
   const coderName = useMemo(
     () => new Map((data?.coders ?? []).map((c) => [c.id, c.name])),
     [data?.coders],
@@ -157,7 +181,7 @@ export function IndexingCard({ caseId, editable }: { caseId: string; editable: b
       setError("");
       setShowMissing(false);
       invalidate();
-      setTimeout(() => occurrenceRef.current?.focus(), 0);
+      setTimeout(() => refsRef.current?.focus(), 0);
     },
     onError: (err) => setError(err instanceof ApiError ? err.message : "Could not save."),
   });
@@ -208,10 +232,10 @@ export function IndexingCard({ caseId, editable }: { caseId: string; editable: b
   return (
     <div className={card}>
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <ListOrdered size={18} className="text-emerald" />
-        <h3 className="text-lg font-semibold text-pine">Indexing</h3>
+        <ListOrdered size={18} />
+        <h3 className="portal-section-title text-pine">Indexing</h3>
         <span
-          className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+          className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
             data.mmrPageCount && s.unindexedCount === 0
               ? "bg-emerald/15 text-emerald"
               : "bg-gold/15 text-gold"
@@ -220,7 +244,7 @@ export function IndexingCard({ caseId, editable }: { caseId: string; editable: b
           {s.indexedPages} / {data.mmrPageCount || "?"} pages indexed
         </span>
         {s.unindexedCount > 0 && data.mmrPageCount > 0 && (
-          <span className="text-[11px] text-ink/60">Not indexed yet: pages {s.unindexed}</span>
+          <span className="text-xs text-ink/60">Not indexed yet: pages {s.unindexed}</span>
         )}
         <Button
           className="ml-auto"
@@ -246,7 +270,7 @@ export function IndexingCard({ caseId, editable }: { caseId: string; editable: b
           ["Phase III · Image quality", `${s.poorQualityPages} pages · ${s.poorQualityPct}%`],
         ].map(([k, v]) => (
           <div key={k} className="rounded-xl bg-mint/40 px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-wide text-emerald">{k}</div>
+            <div className="text-2xs font-bold uppercase tracking-wide text-emerald">{k}</div>
             <div className="mt-1 text-sm font-semibold text-pine">{v}</div>
           </div>
         ))}
@@ -256,13 +280,13 @@ export function IndexingCard({ caseId, editable }: { caseId: string; editable: b
       {editable && (
         <div className="mt-5">
           <div className="mb-2 flex items-center justify-between">
-            <h4 className="text-sm font-bold text-pine">
+            <h4 className="portal-card-title text-pine">
               {editingId ? "Edit index row" : "Add a document"}
             </h4>
             {editingId && (
-              <button
-                type="button"
-                className="flex items-center gap-1 text-xs text-ink/60 hover:text-ink"
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => {
                   setEditingId(null);
                   setForm(EMPTY);
@@ -270,7 +294,7 @@ export function IndexingCard({ caseId, editable }: { caseId: string; editable: b
                 }}
               >
                 <X size={13} /> Cancel edit
-              </button>
+              </Button>
             )}
           </div>
           <form
@@ -282,180 +306,166 @@ export function IndexingCard({ caseId, editable }: { caseId: string; editable: b
               }
               save.mutate();
             }}
-            className={`overflow-x-auto rounded-xl border-2 ${editingId ? "border-gold/60" : "border-[#0066CC]/40"}`}
+            className={`rounded-xl p-4 sm:p-5 ${editingId ? "bg-gold/10" : "bg-mint/25"}`}
           >
-            <table className="w-full min-w-[1180px] border-collapse">
-              <thead>
-                <tr>
-                  {COLUMNS.map((c) => (
-                    <th key={c.key} className={`${HEAD} ${c.width}`}>
-                      {c.label}
-                      {"required" in c && c.required && (
-                        <span className="ml-0.5 text-yellow-200">*</span>
-                      )}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                <tr className="align-top">
-                  <td className="border border-pine/15 p-1">
-                    <input
-                      type="date"
-                      value={form.date}
-                      disabled={form.dateUnknown}
-                      max={localToday()}
-                      onChange={(e) => set({ date: e.target.value })}
-                      className={`${INPUT}${need("Date")}`}
-                    />
-                    <label className="mt-1 flex items-center gap-1 text-[10px] text-ink/60">
-                      <input
-                        type="checkbox"
-                        checked={form.dateUnknown}
-                        onChange={(e) => set({ dateUnknown: e.target.checked, date: "" })}
-                        className="h-3 w-3 accent-emerald"
-                      />
-                      Unknown (00/00/0000)
-                    </label>
-                  </td>
-                  <td className="border border-pine/15 p-1">
-                    <input
-                      list={`providers-${caseId}`}
-                      value={form.provider}
-                      onChange={(e) => set({ provider: e.target.value })}
-                      placeholder="Select or type"
-                      className={`${INPUT}${need("Provider")}`}
-                    />
-                    <datalist id={`providers-${caseId}`}>
-                      {[...data.providers.case, ...data.providers.other].map((p) => (
-                        <option key={p} value={p} />
-                      ))}
-                    </datalist>
-                  </td>
-                  <td className="border border-pine/15 p-1">
-                    <select
-                      ref={occurrenceRef}
-                      value={form.occurrence}
-                      onChange={(e) => set({ occurrence: e.target.value })}
-                      className={`${INPUT}${need("Occurrence")}`}
-                    >
-                      <option value="">Choose document type…</option>
-                      {data.documentTypes.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      value={form.occurrenceDetail}
-                      onChange={(e) => set({ occurrenceDetail: e.target.value })}
-                      placeholder="Detail (optional)"
-                      className={`${INPUT} mt-1 text-[11px]`}
-                    />
-                  </td>
-                  <td className="border border-pine/15 p-1">
-                    <input
-                      value={form.refs}
-                      onChange={(e) => set({ refs: e.target.value })}
-                      onBlur={() =>
-                        form.refs && set({ refs: formatPdfRef(parsePdfRef(form.refs)) })
+            <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
+              <Field label="PDF REF" required>
+                <div className="flex gap-2">
+                  <input
+                    ref={refsRef}
+                    value={form.refs}
+                    onChange={(e) => set({ refs: e.target.value })}
+                    onBlur={() => form.refs && set({ refs: formatPdfRef(parsePdfRef(form.refs)) })}
+                    placeholder="e.g. 4-6, 9"
+                    className={`${BIG} text-[#000099]${need("PDF REF")}`}
+                  />
+                  {pages.length > 0 && data.mmrPageCount > 0 && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="shrink-0"
+                      title="View this page beside the form"
+                      onClick={() =>
+                        split.open({ caseId, pageCount: data.mmrPageCount, page: pages[0] })
                       }
-                      placeholder="4-6"
-                      className={`${INPUT} text-[#000099]${need("PDF REF")}`}
-                    />
-                    <div className="mt-1 flex gap-1">
-                      {data.mmrPageCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => set({ refs: nextFree() })}
-                          className="rounded border border-pine/20 px-1.5 text-[10px] font-semibold text-pine hover:bg-mint"
-                          title="Next page not yet indexed"
-                        >
-                          Next
-                        </button>
-                      )}
-                      {pages.length > 0 && data.mmrPageCount > 0 && (
-                        <button
-                          type="button"
-                          title="View this page beside the form"
-                          onClick={() =>
-                            split.open({ caseId, pageCount: data.mmrPageCount, page: pages[0] })
-                          }
-                          className="rounded border border-pine/20 px-1 text-emerald hover:bg-mint"
-                        >
-                          <FileSearch size={12} />
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                  <td className="border border-pine/15 p-1">
-                    <div
-                      className="rounded-md bg-mint/40 px-2 py-2 text-center text-xs font-semibold text-pine"
-                      title="Calculated from the PDF REF"
                     >
-                      {pages.length || "—"}
-                    </div>
-                  </td>
-                  <td className="border border-pine/15 bg-yellow-200 p-1">
-                    <select
-                      value={form.focus}
-                      onChange={(e) => set({ focus: e.target.value as FormState["focus"] })}
-                      className={`${INPUT} font-semibold${need("F/NF")}`}
+                      <FileSearch size={15} /> View
+                    </Button>
+                  )}
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+                  {data.mmrPageCount > 0 && (
+                    <Button variant="secondary" size="md" onClick={() => set({ refs: nextFree() })}>
+                      Next page not indexed
+                    </Button>
+                  )}
+                  <span className="text-ink/60">
+                    Page count: <b className="text-pine">{pages.length || "—"}</b>
+                  </span>
+                </div>
+              </Field>
+
+              <Field label="Date" required>
+                <DatePicker
+                  value={form.date}
+                  disabled={form.dateUnknown}
+                  max={localToday()}
+                  onChange={(date) => set({ date })}
+                  invalid={!!need("Date")}
+                  aria-label="Date"
+                />
+                <label className="mt-1.5 flex items-center gap-1.5 text-xs text-ink/60">
+                  <input
+                    type="checkbox"
+                    checked={form.dateUnknown}
+                    onChange={(e) => set({ dateUnknown: e.target.checked, date: "" })}
+                    className="portal-checkbox"
+                  />
+                  Unknown or illegible (00/00/0000)
+                </label>
+              </Field>
+
+              <Field label="Provider" required>
+                <Combobox
+                  value={form.provider}
+                  onChange={(provider) => set({ provider })}
+                  suggestions={[...data.providers.case, ...data.providers.other]}
+                  placeholder="Select or type provider / facility"
+                  invalid={!!need("Provider")}
+                  aria-label="Provider"
+                />
+              </Field>
+
+              <Field label="Document type (Occurrence)" required>
+                <Dropdown
+                  value={form.occurrence}
+                  onChange={(occurrence) => set({ occurrence })}
+                  options={data.documentTypes.map((t) => ({ value: t, label: t }))}
+                  placeholder="Choose document type…"
+                  invalid={!!need("Occurrence")}
+                  aria-label="Document type"
+                />
+              </Field>
+
+              <Field label="Detail">
+                <input
+                  value={form.occurrenceDetail}
+                  onChange={(e) => set({ occurrenceDetail: e.target.value })}
+                  placeholder="Optional, e.g. MRI Lumbar Spine"
+                  className={BIG}
+                />
+              </Field>
+
+              <Field label="F/NF" required>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      ["F", "Focus"],
+                      ["NF", "Non-focus"],
+                    ] as const
+                  ).map(([v, label]) => (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => set({ focus: v })}
+                      aria-pressed={form.focus === v}
+                      className={`rounded-lg border-2 px-3 py-2 text-sm font-semibold transition-colors ${
+                        form.focus === v
+                          ? "border-yellow-500 bg-yellow-200 text-pine"
+                          : `border-pine/15 bg-white text-ink/70 hover:bg-yellow-50${need("F/NF")}`
+                      }`}
                     >
-                      <option value="">Choose…</option>
-                      <option value="F">F</option>
-                      <option value="NF">NF</option>
-                    </select>
-                  </td>
-                  <td className="border border-pine/15 p-1">
-                    <select
-                      value={form.handwritten}
-                      onChange={(e) => set({ handwritten: e.target.value })}
-                      className={INPUT}
-                    >
-                      <option value="">None</option>
-                      {data.handwritingOptions.map((o) => (
-                        <option key={o} value={o}>
-                          {o}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="border border-pine/15 p-1">
-                    <input
-                      value={form.duplicateOf}
-                      onChange={(e) => set({ duplicateOf: e.target.value })}
-                      placeholder="Dup. of PDF REF"
-                      className={INPUT}
-                    />
-                  </td>
-                  <td className="border border-pine/15 p-1">
-                    <input
-                      value={form.generalComment}
-                      onChange={(e) => set({ generalComment: e.target.value })}
-                      className={INPUT}
-                    />
-                  </td>
-                  <td className="border border-pine/15 p-1">
-                    <select
-                      value={form.codedById || user?.id || ""}
-                      onChange={(e) => set({ codedById: e.target.value })}
-                      className={INPUT}
-                    >
-                      {data.coders.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-            <div className="flex flex-wrap items-center justify-end gap-3 border-t border-pine/10 bg-mint/20 px-3 py-2">
+                      {v} <span className="text-xs font-normal">· {label}</span>
+                    </button>
+                  ))}
+                </div>
+              </Field>
+
+              <Field label="Comments (HW)">
+                <Dropdown
+                  value={form.handwritten}
+                  onChange={(handwritten) => set({ handwritten })}
+                  options={[
+                    { value: "", label: "None" },
+                    ...data.handwritingOptions.map((o) => ({ value: o, label: o })),
+                  ]}
+                  placeholder="None"
+                  aria-label="Comments (HW)"
+                />
+              </Field>
+
+              <Field label="Comments (Duplicate)">
+                <input
+                  value={form.duplicateOf}
+                  onChange={(e) => set({ duplicateOf: e.target.value })}
+                  placeholder="Duplicate of PDF REF"
+                  className={BIG}
+                />
+              </Field>
+
+              <Field label="Coded by">
+                <Dropdown
+                  value={form.codedById || user?.id || ""}
+                  onChange={(codedById) => set({ codedById })}
+                  options={data.coders.map((c) => ({ value: c.id, label: c.name }))}
+                  aria-label="Coded by"
+                />
+              </Field>
+
+              <Field label="General comments" className="sm:col-span-2 xl:col-span-3">
+                <input
+                  value={form.generalComment}
+                  onChange={(e) => set({ generalComment: e.target.value })}
+                  placeholder="Optional"
+                  className={BIG}
+                />
+              </Field>
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center justify-end gap-3 border-t border-pine/10 pt-4">
               {missing.length > 0 && (
                 <span
-                  className={`text-[11px] ${showMissing ? "font-semibold text-red-600" : "text-ink/60"}`}
+                  className={`mr-auto text-xs ${showMissing ? "font-semibold text-red-600" : "text-ink/50"}`}
                 >
                   Still needed: {missing.join(", ")}
                 </span>
@@ -472,24 +482,16 @@ export function IndexingCard({ caseId, editable }: { caseId: string; editable: b
 
       {/* Index rows (Indexing / Sorted sheet) */}
       <div className="mt-5 flex items-center justify-between">
-        <h4 className="text-sm font-bold text-pine">Index ({data.entries.length} documents)</h4>
-        <div className="flex overflow-hidden rounded-lg border border-pine/20 text-[11px] font-semibold">
-          {(
-            [
-              ["mmr", "MMR order"],
-              ["date", "Sorted by date"],
-            ] as const
-          ).map(([k, label]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setOrder(k)}
-              className={`px-3 py-1.5 ${order === k ? "bg-pine text-white" : "bg-white text-pine hover:bg-mint"}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <h4 className="portal-card-title text-pine">Index ({data.entries.length} documents)</h4>
+        <SegmentedControl
+          aria-label="Order"
+          value={order}
+          onChange={setOrder}
+          options={[
+            { value: "mmr", label: "MMR order" },
+            { value: "date", label: "Sorted by date" },
+          ]}
+        />
       </div>
       <div className="mt-2 max-h-[60vh] overflow-auto rounded-xl border border-pine/20">
         <table className="w-full min-w-[1180px] border-collapse text-xs">
@@ -526,15 +528,16 @@ export function IndexingCard({ caseId, editable }: { caseId: string; editable: b
                 </td>
                 <td className="whitespace-nowrap border border-pine/15 px-2 py-1.5">
                   {data.mmrPageCount > 0 ? (
-                    <button
-                      type="button"
-                      className="text-[#000099] hover:underline"
+                    <Button
+                      variant="link"
+                      size="sm"
+                      className="!text-[#000099]"
                       onClick={() =>
                         split.open({ caseId, pageCount: data.mmrPageCount, page: e.pageRefs[0] })
                       }
                     >
                       {formatPdfRef(e.pageRefs)}
-                    </button>
+                    </Button>
                   ) : (
                     formatPdfRef(e.pageRefs)
                   )}
@@ -552,28 +555,25 @@ export function IndexingCard({ caseId, editable }: { caseId: string; editable: b
                 <td className="whitespace-nowrap border border-pine/15 px-1 py-1.5 text-right">
                   {editable && (
                     <span className="flex justify-end gap-1">
-                      <button
-                        type="button"
-                        title="Edit"
+                      <IconButton
+                        label="Edit"
                         onClick={() => {
                           setEditingId(e.id);
                           setForm(fromEntry(e));
                           setError("");
                         }}
-                        className="rounded p-1 text-ink/40 hover:text-pine"
                       >
                         <Pencil size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        title="Delete"
+                      </IconButton>
+                      <IconButton
+                        tone="danger"
+                        label="Delete"
                         onClick={() =>
                           window.confirm("Delete this index row?") && remove.mutate(e.id)
                         }
-                        className="rounded p-1 text-ink/40 hover:text-red-600"
                       >
                         <Trash2 size={13} />
-                      </button>
+                      </IconButton>
                     </span>
                   )}
                 </td>
@@ -586,7 +586,7 @@ export function IndexingCard({ caseId, editable }: { caseId: string; editable: b
       {/* Phase IV — records involved */}
       {s.phaseIV.length > 0 && (
         <>
-          <h4 className="mt-5 text-sm font-bold text-pine">Phase IV — records involved</h4>
+          <h4 className="portal-card-title mt-5 text-pine">Phase IV — records involved</h4>
           <div className="mt-2 overflow-x-auto rounded-xl border border-pine/20">
             <table className="w-full text-xs">
               <thead>

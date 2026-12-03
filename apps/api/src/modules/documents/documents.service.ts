@@ -1,25 +1,16 @@
 import * as path from "path";
 import { randomUUID } from "crypto";
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { InjectQueue } from "@nestjs/bullmq";
-import { Queue } from "bullmq";
 import type { Response } from "express";
 import { DocumentKind, Role } from "@prisma/client";
 import { PrismaService } from "../../common/prisma/prisma.service";
 import { StorageService } from "../../common/storage/storage.service";
-import { DOCUMENT_PROCESSING_QUEUE } from "../../common/queue/queue.module";
-import { enqueueWithTimeout } from "../../common/queue/enqueue-with-timeout";
 import type { AuthUser } from "../../common/auth/auth-user";
 import { CasesService } from "../cases/cases.service";
 import { WorkflowService } from "../workflow/workflow.service";
 
 // Records can still be added after delivery (additional records / revisions).
 const TERMINAL_STATUSES = new Set(["CLOSED", "CANCELED"]);
-const EXTRACTABLE_MIME_TYPES = new Set(["application/pdf"]);
-
-function isExtractable(mimeType: string) {
-  return EXTRACTABLE_MIME_TYPES.has(mimeType) || mimeType.startsWith("image/");
-}
 
 @Injectable()
 export class DocumentsService {
@@ -28,7 +19,6 @@ export class DocumentsService {
     private casesService: CasesService,
     private storage: StorageService,
     private workflow: WorkflowService,
-    @InjectQueue(DOCUMENT_PROCESSING_QUEUE) private queue: Queue,
   ) {}
 
   // A case unlocks its deliverable once its invoice (if any) is paid — no
@@ -42,12 +32,16 @@ export class DocumentsService {
     return lineItem?.invoice.status === "PAID";
   }
 
+  /** Staff-uploaded deliverable files reach the client only via "Send to client". */
+  private sentToClient(doc: { kind: DocumentKind; createdAt: Date }, sentAt: Date | null) {
+    return doc.kind !== DocumentKind.DELIVERABLE || (!!sentAt && doc.createdAt <= sentAt);
+  }
+
   async list(user: AuthUser, caseId: string) {
-    await this.casesService.findOne(user, caseId);
+    const found = await this.casesService.findOne(user, caseId);
     const docs = await this.prisma.document.findMany({
       where: { caseId },
       orderBy: { createdAt: "desc" },
-      include: { extraction: { select: { status: true } } },
     });
 
     if (user.role !== Role.CLIENT) {
@@ -55,7 +49,9 @@ export class DocumentsService {
     }
 
     const paid = await this.isCasePaid(caseId);
-    return docs.map((d) => ({ ...d, locked: d.kind === DocumentKind.DELIVERABLE && !paid }));
+    return docs
+      .filter((d) => this.sentToClient(d, found.sentToClientAt))
+      .map((d) => ({ ...d, locked: d.kind === DocumentKind.DELIVERABLE && !paid }));
   }
 
   async create(user: AuthUser, caseId: string, file: Express.Multer.File) {
@@ -95,24 +91,16 @@ export class DocumentsService {
       }),
     ]);
 
-    // Only client-submitted source records get AI extraction — a reviewer's
-    // finished deliverable has nothing to extract. Unsupported file types
-    // (docx, etc.) are silently skipped rather than queued to fail.
-    if (kind === DocumentKind.CLIENT_UPLOAD && isExtractable(file.mimetype)) {
-      await this.prisma.documentExtraction.create({
-        data: { documentId: doc.id, status: "PENDING" },
-      });
-      await enqueueWithTimeout(this.queue, "extract-document", { documentId: doc.id });
-    }
     if (kind === DocumentKind.CLIENT_UPLOAD) await this.workflow.recordsUploaded(user, caseId);
 
     return doc;
   }
 
   async getForDownload(user: AuthUser, caseId: string, documentId: string) {
-    await this.casesService.findOne(user, caseId);
+    const found = await this.casesService.findOne(user, caseId);
     const doc = await this.prisma.document.findFirst({ where: { id: documentId, caseId } });
-    if (!doc) throw new NotFoundException("Document not found.");
+    if (!doc || (user.role === Role.CLIENT && !this.sentToClient(doc, found.sentToClientAt)))
+      throw new NotFoundException("Document not found.");
 
     if (user.role === Role.CLIENT && doc.kind === DocumentKind.DELIVERABLE) {
       const paid = await this.isCasePaid(caseId);

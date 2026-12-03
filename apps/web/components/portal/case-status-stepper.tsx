@@ -7,7 +7,6 @@ import type { CaseStatus } from "@/lib/types/portal";
 const STEPS = [
   { label: "Submitted" },
   { label: "Records received" },
-  { label: "Estimate & approval" },
   { label: "Assigned" },
   { label: "Processing" },
   { label: "MD review" },
@@ -25,19 +24,18 @@ export function journeyStep(status: CaseStatus): number {
       return 1;
     case "RECORDS_RECEIVED":
     case "AWAITING_APPROVAL":
-      return 2;
     case "APPROVED_ASSIGNED":
-      return 3;
+      return 2;
     case "IN_PROCESSING":
-      return 4;
+      return 3;
     case "UNDER_REVIEW":
-      return 5;
+      return 4;
     case "FINAL_AUDIT":
-      return 6;
+      return 5;
     case "DELIVERED":
     case "FOLLOW_UP":
     case "PAYMENT_PENDING":
-      return 8;
+      return 7;
     case "CLOSED":
       return STEPS.length;
     default:

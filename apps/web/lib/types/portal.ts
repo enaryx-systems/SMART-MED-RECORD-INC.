@@ -52,8 +52,6 @@ export const CASE_STATUSES: CaseStatus[] = [
   "DRAFT",
   "RECORDS_REQUESTED",
   "RECORDS_RECEIVED",
-  "AWAITING_APPROVAL",
-  "APPROVED_ASSIGNED",
   "IN_PROCESSING",
   "UNDER_REVIEW",
   "FINAL_AUDIT",
@@ -69,8 +67,9 @@ export const STATUS_LABEL: Record<CaseStatus, string> = {
   DRAFT: "Draft",
   RECORDS_REQUESTED: "Records Requested",
   RECORDS_RECEIVED: "Records Received",
-  AWAITING_APPROVAL: "Awaiting Approval",
-  APPROVED_ASSIGNED: "Approved / Assigned",
+  // Legacy statuses from the removed client-approval step (older cases only).
+  AWAITING_APPROVAL: "Records Received",
+  APPROVED_ASSIGNED: "Ready to Start",
   IN_PROCESSING: "In Processing",
   UNDER_REVIEW: "Under Review",
   FINAL_AUDIT: "Final Audit",
@@ -168,6 +167,10 @@ export interface OrderLine {
   priceCents: number | null;
   currentVersion: number;
   updatedAt: string;
+  /** Staff only: when the newest draft was last saved (null = nothing saved yet). */
+  draftSavedAt?: string | null;
+  /** Staff only: the newest version is released or holds saved content. */
+  hasContent?: boolean;
 }
 
 export type CaseType =
@@ -361,6 +364,8 @@ export interface Case {
   approvedAt: string | null;
   declineReason: string | null;
   deliveredAt: string | null;
+  /** Last "Send to client"; null until the coordinator sends. */
+  sentToClientAt: string | null;
   closedAt: string | null;
   mmrPageCount: number;
   mmrGeneratedAt: string | null;
@@ -415,8 +420,6 @@ export interface CaseStats {
   byReviewer: CaseReviewerBreakdown[];
 }
 
-export type ExtractionStatus = "PENDING" | "PROCESSING" | "COMPLETE" | "FAILED";
-
 export interface CaseDocument {
   id: string;
   caseId: string;
@@ -426,45 +429,6 @@ export interface CaseDocument {
   kind: DocumentKind;
   createdAt: string;
   locked: boolean;
-  extraction?: { status: ExtractionStatus } | null;
-}
-
-export interface ExtractedRecord {
-  documentType?: string | null;
-  providerName?: string | null;
-  datesOfService: string[];
-  diagnoses: string[];
-  summary?: string | null;
-}
-
-export interface DocumentExtraction {
-  id: string;
-  documentId: string;
-  status: ExtractionStatus;
-  extractedText: string | null;
-  structuredData: ExtractedRecord | null;
-  model: string | null;
-  error: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface CaseSummary {
-  id: string;
-  caseId: string;
-  summary: string;
-  model: string | null;
-  generatedAt: string;
-}
-
-export interface SearchResult {
-  score: number;
-  caseId: string;
-  caseNumber?: string;
-  matterName?: string;
-  documentId: string;
-  fileName?: string;
-  snippet: string;
 }
 
 export interface CaseEvent {

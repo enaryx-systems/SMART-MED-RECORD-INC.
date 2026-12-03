@@ -1,12 +1,9 @@
-import * as XLSX from "xlsx";
+import { usDate } from "@/lib/types/deliverable";
+import { downloadExcel } from "@/lib/utils/excel";
 import type { Invoice } from "@/lib/types/portal";
 
 function formatAmount(cents: number) {
   return Number((cents / 100).toFixed(2));
-}
-
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString();
 }
 
 /**
@@ -15,29 +12,27 @@ function formatDate(iso: string) {
  * triggers a browser download — the Excel counterpart to the PDF print path.
  */
 export function downloadInvoiceExcel(invoice: Invoice) {
-  const rows: (string | number)[][] = [
-    ["SMART MED RECORDS — Invoice"],
-    [],
-    ["Bill To", invoice.organization?.name ?? "—"],
-    ["Invoice #", invoice.number],
-    ["Status", invoice.status],
-    ["Issued", formatDate(invoice.createdAt)],
-    ["Due", formatDate(invoice.dueAt)],
-    ...(invoice.paidAt ? [["Paid", formatDate(invoice.paidAt)]] : []),
-    [],
-    ["Case", "Description", "Amount (USD)"],
-    ...invoice.lineItems.map((li) => [
+  const meta = [
+    `Bill to: ${invoice.organization?.name ?? "—"}`,
+    `Status: ${invoice.status === "PAID" ? "Paid" : "Pending"}`,
+    `Issued: ${usDate(invoice.createdAt)}   ·   Due: ${usDate(invoice.dueAt)}${
+      invoice.paidAt ? `   ·   Paid: ${usDate(invoice.paidAt)}` : ""
+    }`,
+  ];
+  void downloadExcel(`${invoice.number}.xlsx`, {
+    name: "Invoice",
+    title: `Invoice ${invoice.number}`,
+    meta,
+    columns: [
+      { header: "Case" },
+      { header: "Description", width: 60 },
+      { header: "Amount (USD)", type: "money" },
+    ],
+    rows: invoice.lineItems.map((li) => [
       li.case.caseNumber,
       li.description,
       formatAmount(li.amountCents),
     ]),
-    ["", "Total", formatAmount(invoice.amountCents)],
-  ];
-
-  const worksheet = XLSX.utils.aoa_to_sheet(rows);
-  worksheet["!cols"] = [{ wch: 16 }, { wch: 40 }, { wch: 16 }];
-
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, "Invoice");
-  XLSX.writeFile(workbook, `${invoice.number}.xlsx`);
+    totals: ["", "Total", formatAmount(invoice.amountCents)],
+  });
 }

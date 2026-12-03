@@ -1,6 +1,5 @@
-import { Body, Controller, Get, Param, Patch, Post, Put, Query, Req } from "@nestjs/common";
+import { Body, Controller, Get, Param, Patch, Post, Put, Query } from "@nestjs/common";
 import { Role } from "@prisma/client";
-import type { Request } from "express";
 import { CurrentUser } from "../../common/auth/current-user.decorator";
 import { Roles } from "../../common/auth/roles.decorator";
 import type { AuthUser } from "../../common/auth/auth-user";
@@ -21,7 +20,7 @@ const STAFF = [Role.ADMIN, Role.PRODUCER, Role.REVIEWER, Role.AUDITOR];
 export class WorkflowController {
   constructor(private workflow: WorkflowService) {}
 
-  // --- client intake & approval (SOP 4–6)
+  // --- client intake & estimate (no client approval step)
 
   @Roles(Role.CLIENT)
   @Post("cases/:id/submit")
@@ -33,24 +32,6 @@ export class WorkflowController {
   @Put("cases/:id/estimate")
   saveEstimate(@CurrentUser() user: AuthUser, @Param("id") id: string, @Body() dto: EstimateDto) {
     return this.workflow.saveEstimate(user, id, dto);
-  }
-
-  @Roles(Role.ADMIN)
-  @Post("cases/:id/estimate/send")
-  sendEstimate(@CurrentUser() user: AuthUser, @Param("id") id: string) {
-    return this.workflow.sendEstimate(user, id);
-  }
-
-  @Roles(Role.CLIENT, Role.ADMIN)
-  @Post("cases/:id/approve")
-  approve(@CurrentUser() user: AuthUser, @Param("id") id: string, @Req() req: Request) {
-    return this.workflow.approve(user, id, req.ip);
-  }
-
-  @Roles(Role.CLIENT)
-  @Post("cases/:id/decline")
-  decline(@CurrentUser() user: AuthUser, @Param("id") id: string, @Body() dto: ReasonDto) {
-    return this.workflow.decline(user, id, dto.reason);
   }
 
   // --- operations
@@ -83,6 +64,12 @@ export class WorkflowController {
   @Post("cases/:id/start")
   start(@CurrentUser() user: AuthUser, @Param("id") id: string) {
     return this.workflow.startProcessing(user, id);
+  }
+
+  @Roles(Role.ADMIN)
+  @Post("cases/:id/send-to-client")
+  sendToClient(@CurrentUser() user: AuthUser, @Param("id") id: string) {
+    return this.workflow.sendToClient(user, id);
   }
 
   @Roles(Role.ADMIN)

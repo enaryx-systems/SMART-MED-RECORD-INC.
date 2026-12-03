@@ -1,6 +1,8 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
+import { Dropdown } from "@/components/ui/dropdown";
+import { Button, IconButton } from "@/components/portal/button";
 
 // The chronology's MEDICAL EVENTS cell as a form. Stored as text the exports
 // already understand ("Visit title:" then "Label:" lines then the verbatim
@@ -93,8 +95,7 @@ export function serializeEvents(entries: Entry[]): string {
     .join("\n\n");
 }
 
-const BOX =
-  "w-full rounded-md border border-pine/20 bg-white px-2 py-1.5 text-sm text-ink outline-none focus:border-emerald focus:ring-2 focus:ring-emerald/10 disabled:border-transparent disabled:bg-transparent";
+const BOX = "portal-textarea disabled:!border-transparent disabled:!bg-transparent";
 
 export function EventsEditor({
   value,
@@ -136,12 +137,13 @@ export function EventsEditor({
                   {b.label ? (
                     <span className="text-xs font-bold text-pine">{b.label}:</span>
                   ) : (
-                    <span className="text-[11px] italic text-ink/40">Text</span>
+                    <span className="text-xs italic text-ink/40">Text</span>
                   )}
                   {!disabled && (
-                    <button
-                      type="button"
-                      title="Remove this block"
+                    <IconButton
+                      tone="danger"
+                      label="Remove this block"
+                      className="ml-auto"
                       onClick={() =>
                         commit(
                           entries.map((x, i) =>
@@ -149,10 +151,9 @@ export function EventsEditor({
                           ),
                         )
                       }
-                      className="ml-auto rounded p-0.5 text-ink/30 hover:text-red-600"
                     >
                       <Trash2 size={12} />
-                    </button>
+                    </IconButton>
                   )}
                 </div>
                 <textarea
@@ -173,50 +174,48 @@ export function EventsEditor({
           </div>
           {!disabled && (
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <select
+              <Dropdown
                 value=""
-                onChange={(ev) => {
-                  if (!ev.target.value) return;
+                size="sm"
+                className="w-40"
+                placeholder="+ Add block…"
+                aria-label="Add block"
+                options={LABELS.filter((l) => !e.blocks.some((b) => b.label === l)).map((l) => ({
+                  value: l,
+                  label: l,
+                }))}
+                onChange={(label) => {
+                  if (!label) return;
                   commit(
                     entries.map((x, i) =>
-                      i === ei
-                        ? { ...x, blocks: [...x.blocks, { label: ev.target.value, text: "" }] }
-                        : x,
+                      i === ei ? { ...x, blocks: [...x.blocks, { label, text: "" }] } : x,
                     ),
                   );
                 }}
-                className="rounded-md border border-pine/20 bg-white px-2 py-1 text-[11px] text-pine"
-              >
-                <option value="">+ Add block…</option>
-                {LABELS.filter((l) => !e.blocks.some((b) => b.label === l)).map((l) => (
-                  <option key={l} value={l}>
-                    {l}
-                  </option>
-                ))}
-              </select>
+              />
               {entries.length > 1 && (
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="sm"
                   onClick={() => commit(entries.filter((_, i) => i !== ei))}
-                  className="text-[11px] text-ink/40 hover:text-red-600"
                 >
                   Remove this entry
-                </button>
+                </Button>
               )}
             </div>
           )}
         </div>
       ))}
       {!disabled && (
-        <button
-          type="button"
+        <Button
+          variant="link"
+          size="sm"
           onClick={() =>
             commit([...entries, { title: "", blocks: [{ label: "Chief Complaint", text: "" }] }])
           }
-          className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald hover:underline"
         >
           <Plus size={12} /> Add another entry to this visit
-        </button>
+        </Button>
       )}
     </div>
   );

@@ -24,6 +24,7 @@ import { DOI_OPTIONAL_CASE_TYPES, SERVICE_NAME } from "../cases/case-catalog";
 import { DeliverablesService } from "../deliverables/deliverables.service";
 import { qaPassed } from "../deliverables/qa";
 import {
+  DELIVERED_STAGES,
   separationOfDutiesError,
   transitionCase,
   transitionLine,
@@ -49,6 +50,21 @@ const STATUS_TEXT = (s: string) => s.toLowerCase().replace(/_/g, " ");
  * persists the result with an optimistic status guard (so two clicks can't
  * both apply), writes the case timeline, and sends emails after commit.
  */
+/** Before production: records in, not started yet (the last two only on older cases). */
+const STARTABLE_STAGES = new Set<CaseStatus>([
+  "RECORDS_RECEIVED",
+  "AWAITING_APPROVAL",
+  "APPROVED_ASSIGNED",
+]);
+const ACK_STAGES = new Set<CaseStatus>([
+  ...STARTABLE_STAGES,
+  "IN_PROCESSING",
+  "UNDER_REVIEW",
+  "FINAL_AUDIT",
+]);
+/** An estimate (internal pricing) can be prepared or revised until delivery. */
+const ESTIMATE_STAGES = ACK_STAGES;
+
 @Injectable()
 export class WorkflowService {
   private readonly logger = new Logger(WorkflowService.name);
@@ -183,25 +199,6 @@ export class WorkflowService {
           case "EMAIL_RECORDS_RECEIVED":
             await this.mailer.sendTemplate({ key: "RECORDS_RECEIVED", to, caseId, values: base });
             break;
-          case "EMAIL_APPROVAL_REQUEST": {
-            const est = c.estimate as {
-              result?: { totalPages: number; hoursLow: number; hoursHigh: number };
-            } | null;
-            const summary = [
-              `Pages: ${est?.result?.totalPages ?? "—"}`,
-              `Services: ${base.Services}`,
-              `Estimated hours: ${est?.result ? `${est.result.hoursLow}-${est.result.hoursHigh}` : "—"}`,
-              `Price: ${c.estimatePriceCents != null ? formatMoney(c.estimatePriceCents) : "—"}`,
-              `Expected delivery: ${base.EDD}`,
-            ].join("\n");
-            await this.mailer.sendTemplate({
-              key: "APPROVAL_REQUEST",
-              to,
-              caseId,
-              values: { ...base, "Estimate Summary": summary },
-            });
-            break;
-          }
           case "EMAIL_ASSIGNMENT": {
             const targetLines = extra.lineIds
               ? c.lines.filter((l) => extra.lineIds!.includes(l.id))
@@ -229,7 +226,8 @@ export class WorkflowService {
             }
             break;
           }
-          case "EMAIL_DELIVERY":
+          case "EMAIL_DELIVERY": {
+            const inv = c.invoiceLineItem?.invoice;
             await this.mailer.sendTemplate({
               key: "DELIVERY",
               to,
@@ -237,10 +235,14 @@ export class WorkflowService {
               values: {
                 ...base,
                 "Deliverable Names": base.Services,
+                "Invoice Summary": inv
+                  ? `Invoice ${inv.number} for ${formatMoney(inv.amountCents)}, due ${formatUsDate(inv.dueAt)}, is available in the portal.`
+                  : "An invoice will follow.",
                 "Missing Records Count": String(c.missingRecords.length),
               },
             });
             break;
+          }
           case "EMAIL_FOLLOW_UP": {
             const inv = c.invoiceLineItem?.invoice;
             await this.mailer.sendTemplate({
@@ -355,7 +357,16 @@ export class WorkflowService {
     }
   }
 
-  // ---------------------------------------------------- estimate & approval
+  // ------------------------------------------------------------- estimate
+
+  /** The expected delivery date, counted from the start of processing. */
+  private async dueFrom(c: Pick<Case, "dueAt" | "deliverySpeed">, start: Date) {
+    if (c.dueAt) return {};
+    const settings = await this.settings.get();
+    const sla =
+      c.deliverySpeed === "EXPEDITED" ? settings.rushSlaBusinessDays : settings.slaBusinessDays;
+    return { dueAt: addBusinessDays(start, sla) };
+  }
 
   async saveEstimate(user: AuthUser, caseId: string, dto: EstimateDto) {
     let c = await this.cases.findOne(user, caseId);
@@ -368,9 +379,9 @@ export class WorkflowService {
       });
       c = await this.cases.findOne(user, caseId);
     }
-    if (!["RECORDS_RECEIVED", "AWAITING_APPROVAL"].includes(c.status)) {
+    if (!ESTIMATE_STAGES.has(c.status)) {
       throw new BadRequestException(
-        "Estimates can be prepared once records are received and before approval.",
+        "Estimates can be prepared once records are received and before delivery.",
       );
     }
     const settings = await this.settings.get();
@@ -439,76 +450,6 @@ export class WorkflowService {
     return this.cases.findOne(user, caseId);
   }
 
-  async sendEstimate(user: AuthUser, caseId: string) {
-    const c = await this.cases.findOne(user, caseId);
-    const effects = await this.prisma.$transaction(async (tx) => {
-      const r = await this.applyCase(
-        tx,
-        c,
-        { type: "SEND_ESTIMATE", estimateSaved: !!c.estimate },
-        user.id,
-        { estimateSentAt: new Date() },
-      );
-      await tx.caseEvent.create({
-        data: {
-          caseId,
-          authorId: user.id,
-          type: "ESTIMATE_SENT",
-          body: "Estimate sent to the client for approval.",
-        },
-      });
-      return r.effects;
-    });
-    void this.audit.log(user, { action: "estimate.send", caseId });
-    await this.runEffects(caseId, effects);
-    return this.cases.findOne(user, caseId);
-  }
-
-  /** SOP control point: the client's approval is recorded with who/when/IP. */
-  async approve(user: AuthUser, caseId: string, ip: string | undefined) {
-    const c = await this.cases.findOne(user, caseId);
-    if (user.role !== Role.CLIENT && user.role !== Role.ADMIN) throw new ForbiddenException();
-    const settings = await this.settings.get();
-    const sla =
-      c.deliverySpeed === "EXPEDITED" ? settings.rushSlaBusinessDays : settings.slaBusinessDays;
-    const now = new Date();
-    await this.prisma.$transaction(async (tx) => {
-      await this.applyCase(tx, c, { type: "APPROVE" }, user.id, {
-        approvedAt: now,
-        approvedById: user.id,
-        approvedIp: ip ?? null,
-        dueAt: addBusinessDays(now, sla),
-      });
-      await tx.caseEvent.create({
-        data: {
-          caseId,
-          authorId: user.id,
-          type: "APPROVAL",
-          body:
-            user.role === Role.ADMIN
-              ? "Estimate approved on the client's behalf."
-              : "Estimate approved by the client.",
-        },
-      });
-    });
-    void this.audit.log(user, { action: "estimate.approve", caseId, ip });
-    return this.cases.findOne(user, caseId);
-  }
-
-  async decline(user: AuthUser, caseId: string, reason: string) {
-    const c = await this.cases.findOne(user, caseId);
-    const effects = await this.prisma.$transaction(async (tx) => {
-      const r = await this.applyCase(tx, c, { type: "DECLINE", reason }, user.id, {
-        declineReason: reason,
-        onHoldReason: `Estimate declined: ${reason}`,
-      });
-      return r.effects;
-    });
-    void this.audit.log(user, { action: "estimate.decline", caseId });
-    await this.runEffects(caseId, effects, { reason: `Estimate declined: ${reason}` });
-    return this.cases.findOne(user, caseId);
-  }
-
   // ----------------------------------------------------------- operations
 
   async hold(user: AuthUser, caseId: string, reason: string) {
@@ -546,6 +487,77 @@ export class WorkflowService {
     return this.cases.findOne(user, caseId);
   }
 
+  /**
+   * "Send to client": the one moment deliverables, uploaded files and the
+   * case invoice become visible in the client portal. Every service is
+   * released as it stands (no review gate), the case is delivered (or, when
+   * already delivered, what was added since is re-shared), the client is
+   * emailed and it's logged on the timeline.
+   */
+  async sendToClient(user: AuthUser, caseId: string) {
+    const c = await this.cases.findOne(user, caseId);
+    const lines = await this.prisma.orderLine.findMany({ where: { caseId } });
+    const check = transitionCase(c, { type: "SEND_TO_CLIENT" });
+    if (!check.ok) throw new BadRequestException(check.error);
+
+    // Each line's newest version; unsent drafts (incl. edits after an earlier send) go out now.
+    const latest = new Map(
+      await Promise.all(
+        lines.map(async (l) => [l.id, await this.deliverables.latest(l.id)] as const),
+      ),
+    );
+    const now = new Date();
+    const firstSend = !DELIVERED_STAGES.has(c.status);
+
+    const effects = await this.prisma.$transaction(async (tx) => {
+      for (const line of lines) {
+        let working = latest.get(line.id);
+        // On an already-sent line, a draft that was only opened (never saved) stays put.
+        if (
+          line.status === "RELEASED" &&
+          working &&
+          !working.releasedAt &&
+          working.updatedAt.getTime() - working.createdAt.getTime() <= 1000
+        )
+          working = null;
+        if (line.status !== "RELEASED") {
+          await this.applyLine(tx, line, { type: "FORCE_RELEASE" }, user.id, {
+            currentVersion: working?.version ?? 0,
+          });
+        } else if (working && !working.releasedAt) {
+          await tx.orderLine.update({
+            where: { id: line.id },
+            data: { currentVersion: working.version },
+          });
+        }
+        if (working && !working.releasedAt)
+          await tx.deliverable.update({
+            where: { id: working.id },
+            data: { releasedAt: now, releasedById: user.id },
+          });
+      }
+      const fresh = await tx.case.findUniqueOrThrow({ where: { id: caseId } });
+      const r = await this.applyCase(tx, fresh, { type: "SEND_TO_CLIENT" }, user.id, {
+        sentToClientAt: now,
+        ...(firstSend ? { deliveredAt: now } : {}),
+      });
+      await tx.caseEvent.create({
+        data: {
+          caseId,
+          authorId: user.id,
+          type: "RELEASE",
+          body: firstSend
+            ? "Deliverables, files and invoice sent to the client."
+            : "Updated deliverables and files sent to the client.",
+        },
+      });
+      return r.effects;
+    });
+    void this.audit.log(user, { action: "case.send_to_client", caseId });
+    await this.runEffects(caseId, effects);
+    return this.cases.findOne(user, caseId);
+  }
+
   /** Coordinator adds a service (e.g. a Medical Chronology) to a live case. */
   async addService(user: AuthUser, caseId: string, service: ServiceCode) {
     const c = await this.cases.findOne(user, caseId);
@@ -573,12 +585,14 @@ export class WorkflowService {
     const c = await this.cases.findOne(user, caseId);
     const allAssigned =
       c.lines.length > 0 && c.lines.every((l) => l.producerId && l.reviewerId && l.auditorId);
+    const due = await this.dueFrom(c, new Date());
     const effects = await this.prisma.$transaction((tx) =>
       this.applyCase(
         tx,
         c,
         { type: "START_PROCESSING", allLinesAssigned: allAssigned },
         user.id,
+        due,
       ).then((r) => r.effects),
     );
     await this.runEffects(caseId, effects);
@@ -640,10 +654,8 @@ export class WorkflowService {
       });
     });
     void this.audit.log(user, { action: "line.assign", caseId: line.caseId, target: line.service });
-    if (
-      changed &&
-      !["RECORDS_REQUESTED", "RECORDS_RECEIVED", "AWAITING_APPROVAL"].includes(line.case.status)
-    ) {
+    // Staff are told as soon as they're assigned, once the records are in.
+    if (changed && line.case.status !== "RECORDS_REQUESTED") {
       await this.runEffects(line.caseId, ["EMAIL_ASSIGNMENT"], { lineIds: [line.id] });
     }
     return this.deliverables.lineFor(user, lineId);
@@ -655,14 +667,8 @@ export class WorkflowService {
     const line = await this.deliverables.lineFor(user, lineId);
     if (user.role !== Role.ADMIN && line.producerId !== user.id)
       throw new ForbiddenException("Only the assigned producer can acknowledge.");
-    if (
-      !["APPROVED_ASSIGNED", "IN_PROCESSING", "UNDER_REVIEW", "FINAL_AUDIT"].includes(
-        line.case.status,
-      )
-    ) {
-      throw new BadRequestException(
-        "Processing can't start until the client's approval is on record.",
-      );
+    if (!ACK_STAGES.has(line.case.status)) {
+      throw new BadRequestException("Processing can't start until the records are received.");
     }
     const effects = await this.prisma.$transaction(async (tx) => {
       await this.applyLine(tx, line, { type: "ACKNOWLEDGE" }, user.id, {
@@ -672,7 +678,7 @@ export class WorkflowService {
         where: { id: line.caseId },
         include: { lines: true },
       });
-      if (c.status === "APPROVED_ASSIGNED") {
+      if (STARTABLE_STAGES.has(c.status)) {
         const allAssigned = c.lines.every((l) => l.producerId && l.reviewerId && l.auditorId);
         if (allAssigned)
           return (
@@ -681,6 +687,7 @@ export class WorkflowService {
               c,
               { type: "START_PROCESSING", allLinesAssigned: true },
               user.id,
+              await this.dueFrom(c, new Date()),
             )
           ).effects;
       }
@@ -827,6 +834,10 @@ export class WorkflowService {
             data: { status: "DONE", createdVersion: latest?.version },
           });
         }
+        // A revision on a delivered case goes straight to the client (they're
+        // emailed below), so it counts as sent.
+        if (DELIVERED_STAGES.has(line.case.status))
+          await tx.case.update({ where: { id: line.caseId }, data: { sentToClientAt: now } });
       }
       return (await this.syncCase(tx, line.caseId, user.id)).effects;
     });

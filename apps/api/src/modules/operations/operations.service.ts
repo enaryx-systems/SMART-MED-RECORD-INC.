@@ -13,6 +13,7 @@ import { DEFAULT_EMAIL_TEMPLATES } from "../../common/email/email-templates";
 import { parsePagination, type PageQuery } from "../../common/pagination/pagination";
 import type { AuthUser } from "../../common/auth/auth-user";
 import { CasesService } from "../cases/cases.service";
+import { UsersService } from "../users/users.service";
 
 export interface MissingRecordInput {
   period: string;
@@ -22,6 +23,8 @@ export interface MissingRecordInput {
   statement?: string;
   pageRefs?: number[];
 }
+
+export const PORTAL_REGISTRATION = "Portal registration";
 
 export interface LeadInput {
   name: string;
@@ -43,6 +46,7 @@ export class OperationsService {
     private audit: AuditService,
     private mailer: MailerService,
     private settings: SettingsService,
+    private users: UsersService,
   ) {}
 
   // ------------------------------------------------------ missing records
@@ -127,8 +131,9 @@ export class OperationsService {
 
   // ----------------------------------------------------------------- leads
 
-  async createLead(dto: LeadInput) {
-    const lead = await this.prisma.lead.create({ data: { ...dto, source: "Website" } });
+  /** Public: a website demo request, or a portal "Request access" registration. */
+  async createLead(dto: LeadInput, source: "Website" | typeof PORTAL_REGISTRATION = "Website") {
+    const lead = await this.prisma.lead.create({ data: { ...dto, source } });
     const coordinators = await this.prisma.user.findMany({
       where: { role: Role.ADMIN, isActive: true },
       select: { email: true },
@@ -199,6 +204,51 @@ export class OperationsService {
     ]);
     void this.audit.log(user, { action: "lead.convert", target: org.id });
     return org;
+  }
+
+  /**
+   * "Approve": verifies a lead into a client login — puts the person in an
+   * existing client firm or a new one named after the lead's firm, creates
+   * their account with the password the admin will share, and marks the
+   * lead converted. A new firm is created in the same write as the account,
+   * so a failed account never leaves an empty firm behind.
+   */
+  async approveLead(
+    user: AuthUser,
+    id: string,
+    dto: { name: string; email: string; password: string; organizationId?: string },
+  ) {
+    const lead = await this.prisma.lead.findUnique({ where: { id } });
+    if (!lead) throw new NotFoundException("Lead not found.");
+    if (lead.status === "CONVERTED")
+      throw new BadRequestException("This lead was already approved.");
+
+    let organizationId = "";
+    if (dto.organizationId) {
+      const found = await this.prisma.organization.findUnique({
+        where: { id: dto.organizationId },
+        select: { kind: true },
+      });
+      if (!found || found.kind !== OrgKind.CLIENT_FIRM)
+        throw new BadRequestException("Choose a client firm.");
+      organizationId = dto.organizationId;
+    }
+    // No firm picked → the account creates a new one named after the lead's.
+    const account = await this.users.create(
+      {
+        name: dto.name,
+        email: dto.email,
+        password: dto.password,
+        role: Role.CLIENT,
+        organizationId,
+      },
+      { newFirmName: organizationId ? undefined : lead.firm },
+    );
+    const org = account.organization;
+
+    await this.prisma.lead.update({ where: { id }, data: { status: "CONVERTED" } });
+    void this.audit.log(user, { action: "lead.approve", target: account.id });
+    return { organization: org, user: account };
   }
 
   // -------------------------------------------------------------- settings

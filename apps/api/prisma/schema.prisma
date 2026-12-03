@@ -75,6 +75,7 @@ enum LeadStatus {
   CONTACTED
   CONVERTED
   LOST
+  REJECTED
 }
 
 enum CaseType {
@@ -235,6 +236,8 @@ model Case {
   approvedIp           String?
   declineReason        String?          @db.Text
   deliveredAt          DateTime?
+  /// Last "Send to client": deliverable files uploaded up to this moment are visible to the client.
+  sentToClientAt       DateTime?
   closedAt             DateTime?
   // Merged Medical Records: one stamped PDF, pages numbered 001... (PDF REF).
   mmrStorageKey        String?
@@ -253,7 +256,6 @@ model Case {
   documents            Document[]
   events               CaseEvent[]
   invoiceLineItem      InvoiceLineItem?
-  summary              CaseSummary?
   lines                OrderLine[]
   indexEntries         IndexEntry[]
   missingRecords       MissingRecord[]
@@ -429,64 +431,17 @@ model Setting {
 }
 
 model Document {
-  id           String              @id @default(cuid())
+  id           String       @id @default(cuid())
   caseId       String
-  case         Case                @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  case         Case         @relation(fields: [caseId], references: [id], onDelete: Cascade)
   fileName     String
   storageKey   String
   mimeType     String
   size         Int
-  kind         DocumentKind        @default(CLIENT_UPLOAD)
+  kind         DocumentKind @default(CLIENT_UPLOAD)
   uploadedById String
-  uploadedBy   User                @relation(fields: [uploadedById], references: [id])
-  createdAt    DateTime            @default(now())
-  extraction   DocumentExtraction?
-  chunks       DocumentChunk[]
-}
-
-enum ExtractionStatus {
-  PENDING
-  PROCESSING
-  COMPLETE
-  FAILED
-}
-
-model DocumentExtraction {
-  id             String           @id @default(cuid())
-  documentId     String           @unique
-  document       Document         @relation(fields: [documentId], references: [id], onDelete: Cascade)
-  status         ExtractionStatus @default(PENDING)
-  extractedText  String?          @db.Text
-  structuredData Json?
-  model          String?
-  error          String?          @db.Text
-  createdAt      DateTime         @default(now())
-  updatedAt      DateTime         @updatedAt
-}
-
-model CaseSummary {
-  id          String   @id @default(cuid())
-  caseId      String   @unique
-  case        Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
-  summary     String   @db.Text
-  model       String?
-  generatedAt DateTime @default(now())
-}
-
-// Maps a Qdrant vector point back to its source text/document/case, since
-// Qdrant's own filter is a performance optimization, not the authorization
-// boundary — every search result is re-checked against the caller's RBAC
-// scope using this table before it's returned.
-model DocumentChunk {
-  id            String   @id @default(cuid())
-  documentId    String
-  document      Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
-  chunkIndex    Int
-  text          String   @db.Text
-  qdrantPointId String   @unique
-  createdAt     DateTime @default(now())
-
-  @@unique([documentId, chunkIndex])
+  uploadedBy   User         @relation(fields: [uploadedById], references: [id])
+  createdAt    DateTime     @default(now())
 }
 
 model CaseEvent {

@@ -41,7 +41,7 @@ export const OTHER_PREFIXES = [
 const SHARED_PATHS = ["/portal/support"];
 // Case content: the per-service workspace, merged-records viewer and search.
 // Same RBAC boundary as case documents (CLAUDE.md: BILLING never sees content).
-const NON_BILLING_SHARED_PATHS = ["/portal/search", "/portal/line/", "/portal/mmr/"];
+const NON_BILLING_SHARED_PATHS = ["/portal/line/", "/portal/mmr/"];
 
 export function isAllowed(role: Role, pathname: string) {
   if (SHARED_PATHS.some((p) => pathname.startsWith(p))) return true;

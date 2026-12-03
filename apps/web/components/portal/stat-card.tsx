@@ -1,33 +1,43 @@
 import type { LucideIcon } from "lucide-react";
 
+/**
+ * KPI tile. The number is neutral ink (never coloured); `color` only tints the
+ * small status dot and the icon chip, so a row of tiles reads calmly.
+ */
 export function StatCard({
   label,
   value,
   color,
   icon: Icon,
+  hint,
 }: {
   label: string;
-  value: number;
+  value: number | string;
   color: string;
   icon?: LucideIcon;
+  /** Optional small line under the number (e.g. "this month"). */
+  hint?: string;
 }) {
   return (
-    <div className="rounded-2xl border-[1.5px] border-pine/30 bg-white p-6 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)] transition-[transform,box-shadow,border-color] duration-[250ms] ease hover:-translate-y-[3px] hover:border-gold/50 hover:shadow-[0_16px_34px_rgba(0,69,58,0.12),0_3px_8px_rgba(183,138,61,0.1)]">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <span className="h-3 w-3 rounded-full" style={{ backgroundColor: color }} />
-          <span className="text-sm font-semibold text-ink/75">{label}</span>
+    <div className="portal-card portal-card-pad flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+          <span className="truncate text-sm font-medium text-ink/60">{label}</span>
         </div>
         {Icon && (
           <span
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
-            style={{ backgroundColor: `${color}1A`, color }}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+            style={{ backgroundColor: `${color}14`, color }}
           >
-            <Icon size={18} />
+            <Icon size={16} strokeWidth={1.75} />
           </span>
         )}
       </div>
-      <div className="mt-4 text-4xl font-bold text-pine">{value}</div>
+      <div>
+        <div className="portal-stat font-medium tabular-nums text-ink">{value}</div>
+        {hint && <div className="mt-0.5 text-xs text-ink/45">{hint}</div>}
+      </div>
     </div>
   );
 }

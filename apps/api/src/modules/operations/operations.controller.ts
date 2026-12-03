@@ -24,7 +24,7 @@ import { Roles } from "../../common/auth/roles.decorator";
 import { Public } from "../../common/auth/public.decorator";
 import type { AuthUser } from "../../common/auth/auth-user";
 import type { PageQuery } from "../../common/pagination/pagination";
-import { OperationsService } from "./operations.service";
+import { OperationsService, PORTAL_REGISTRATION } from "./operations.service";
 
 class MissingRecordDto {
   @IsString() @MinLength(1) @MaxLength(100) period!: string;
@@ -55,6 +55,8 @@ class MissingRecordPatchDto {
   @IsOptional() @IsIn(["OPEN", "REQUESTED", "RECEIVED", "DISMISSED"]) status?: string;
 }
 
+const LEAD_SOURCES = ["Website", "Mail campaign", "Phone", "Referral", PORTAL_REGISTRATION];
+
 class LeadDto {
   @IsString() @MinLength(2) @MaxLength(200) name!: string;
   @IsString() @MinLength(2) @MaxLength(200) firm!: string;
@@ -65,13 +67,23 @@ class LeadDto {
   @IsOptional() @IsString() @MaxLength(4000) message?: string;
   /** Honeypot: real visitors leave it empty. */
   @IsOptional() @IsString() @MaxLength(200) website?: string;
-  @IsOptional() @IsIn(["Website", "Mail campaign", "Phone", "Referral"]) source?: string;
+  @IsOptional() @IsIn(LEAD_SOURCES) source?: string;
+  /** Public form only: true when sent from the portal's "Request access" form. */
+  @IsOptional() @IsBoolean() registration?: boolean;
+}
+
+class ApproveLeadDto {
+  @IsString() @MinLength(2) @MaxLength(200) name!: string;
+  @IsEmail() email!: string;
+  @IsString() @MinLength(8) @MaxLength(100) password!: string;
+  /** An existing client firm; omitted → a new firm named after the lead's. */
+  @IsOptional() @IsString() organizationId?: string;
 }
 
 class LeadPatchDto {
   @IsOptional() @IsEnum(LeadStatus) status?: LeadStatus;
   @IsOptional() @IsString() @MaxLength(4000) notes?: string;
-  @IsOptional() @IsIn(["Website", "Mail campaign", "Phone", "Referral"]) source?: string;
+  @IsOptional() @IsIn(LEAD_SOURCES) source?: string;
 }
 
 class RatesDto {
@@ -157,10 +169,10 @@ export class OperationsController {
   async createLead(@Body() dto: LeadDto) {
     // Bots fill every field; pretend success so they learn nothing.
     if (dto.website) return { ok: true };
-    const { website: _honeypot, source: _source, ...lead } = dto;
+    const { website: _honeypot, source: _source, registration, ...lead } = dto;
     void _honeypot;
     void _source;
-    return this.ops.createLead(lead);
+    return this.ops.createLead(lead, registration ? PORTAL_REGISTRATION : "Website");
   }
 
   @Roles(Role.ADMIN)
@@ -172,8 +184,9 @@ export class OperationsController {
   @Roles(Role.ADMIN)
   @Post("admin/leads")
   addLead(@CurrentUser() user: AuthUser, @Body() dto: LeadDto) {
-    const { website: _honeypot, ...lead } = dto;
+    const { website: _honeypot, registration: _registration, ...lead } = dto;
     void _honeypot;
+    void _registration;
     return this.ops.addLead(user, lead);
   }
 
@@ -181,6 +194,12 @@ export class OperationsController {
   @Patch("admin/leads/:id")
   updateLead(@CurrentUser() user: AuthUser, @Param("id") id: string, @Body() dto: LeadPatchDto) {
     return this.ops.updateLead(user, id, dto);
+  }
+
+  @Roles(Role.ADMIN)
+  @Post("admin/leads/:id/approve")
+  approveLead(@CurrentUser() user: AuthUser, @Param("id") id: string, @Body() dto: ApproveLeadDto) {
+    return this.ops.approveLead(user, id, dto);
   }
 
   @Roles(Role.ADMIN)

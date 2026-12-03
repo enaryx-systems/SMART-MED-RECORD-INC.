@@ -296,12 +296,51 @@ export class CasesService {
             producer: { select: { id: true, name: true } },
             reviewer: { select: { id: true, name: true } },
             auditor: { select: { id: true, name: true } },
+            // Staff see whether a draft has been saved (the client never sees drafts).
+            ...(user.role === Role.CLIENT
+              ? {}
+              : {
+                  deliverables: {
+                    orderBy: { version: "desc" as const },
+                    take: 1,
+                    select: { version: true, createdAt: true, updatedAt: true, releasedAt: true },
+                  },
+                }),
           },
         },
       },
     });
     if (!found) throw new NotFoundException("Case not found.");
-    return found;
+    return {
+      ...found,
+      lines: found.lines.map(
+        ({
+          deliverables,
+          ...l
+        }: (typeof found.lines)[number] & {
+          deliverables?: {
+            version: number;
+            createdAt: Date;
+            updatedAt: Date;
+            releasedAt: Date | null;
+          }[];
+        }) => {
+          const d = deliverables?.[0];
+          return {
+            ...l,
+            // An unreleased version saved at least once after it was created.
+            // (Releasing also bumps updatedAt, so released versions don't count.)
+            draftSavedAt:
+              d && !d.releasedAt && d.updatedAt.getTime() - d.createdAt.getTime() > 1000
+                ? d.updatedAt
+                : null,
+            /** Newest version is released (sent) or holds saved content. */
+            hasContent:
+              !!d && (!!d.releasedAt || d.updatedAt.getTime() - d.createdAt.getTime() > 1000),
+          };
+        },
+      ),
+    };
   }
 
   async update(user: AuthUser, id: string, dto: UpdateCaseDto) {

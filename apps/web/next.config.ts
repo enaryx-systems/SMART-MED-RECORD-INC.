@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 import { withSentryConfig } from "@sentry/nextjs";
 
 // The portal and the marketing site share this one Next app. On hosts where the
@@ -28,11 +29,18 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default withSentryConfig(nextConfig, {
-  org: process.env.SENTRY_ORG,
-  project: process.env.SENTRY_PROJECT,
-  silent: true,
-  // No auth token configured yet — this only disables sourcemap upload, not
-  // error reporting, which works the moment NEXT_PUBLIC_SENTRY_DSN is set.
-  sourcemaps: { disable: !process.env.SENTRY_AUTH_TOKEN },
-});
+// `next dev` keeps its cache in .next-dev, apart from `next build`'s .next: a
+// build run while the dev server is up (e.g. `pnpm run quality`) otherwise
+// overwrites the dev server's manifests and every page 500s with ENOENT.
+export default (phase: string) =>
+  withSentryConfig(
+    { ...nextConfig, distDir: phase === PHASE_DEVELOPMENT_SERVER ? ".next-dev" : ".next" },
+    {
+      org: process.env.SENTRY_ORG,
+      project: process.env.SENTRY_PROJECT,
+      silent: true,
+      // No auth token configured yet — this only disables sourcemap upload, not
+      // error reporting, which works the moment NEXT_PUBLIC_SENTRY_DSN is set.
+      sourcemaps: { disable: !process.env.SENTRY_AUTH_TOKEN },
+    },
+  );

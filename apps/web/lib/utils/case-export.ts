@@ -1,6 +1,8 @@
 import * as XLSX from "xlsx";
 import { CASE_TYPE_LABEL, STATUS_LABEL, type Case } from "@/lib/types/portal";
 import { SERVICE_BY_CODE } from "@/lib/data/service-catalog";
+import { usDate } from "@/lib/types/deliverable";
+import { downloadExcel } from "@/lib/utils/excel";
 
 // Tracker-style service codes ("MC, PL, Treatment Chart"). Patient fields are
 // deliberately left out of bulk exports so downloaded files carry no PHI.
@@ -19,8 +21,8 @@ function rowsFor(cases: Case[]): (string | number)[][] {
       CASE_TYPE_LABEL[c.caseType],
       servicesText(c),
       STATUS_LABEL[c.status],
-      c.dueAt ? new Date(c.dueAt).toLocaleDateString() : "—",
-      new Date(c.createdAt).toLocaleDateString(),
+      usDate(c.dueAt),
+      usDate(c.createdAt),
     ]),
   ];
 }
@@ -43,21 +45,16 @@ export function downloadCasesCsv(cases: Case[], fileName = "cases.csv") {
 }
 
 export function downloadCasesExcel(cases: Case[], fileName = "cases.xlsx") {
-  const worksheet = XLSX.utils.aoa_to_sheet(rowsFor(cases));
-  worksheet["!cols"] = [
-    { wch: 12 },
-    { wch: 26 },
-    { wch: 22 },
-    { wch: 22 },
-    { wch: 20 },
-    { wch: 24 },
-    { wch: 16 },
-    { wch: 12 },
-    { wch: 12 },
-  ];
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, "Cases");
-  XLSX.writeFile(workbook, fileName);
+  const [header, ...body] = rowsFor(cases);
+  const type = (h: string | number) =>
+    h === "Due" || h === "Created" ? ("date" as const) : ("text" as const);
+  void downloadExcel(fileName, {
+    name: "Cases",
+    title: fileName.replace(/\.xlsx$/i, ""),
+    meta: [`${cases.length} case${cases.length === 1 ? "" : "s"}`],
+    columns: header.map((h) => ({ header: String(h), type: type(h) })),
+    rows: body,
+  });
 }
 
 function escapeHtml(value: string) {

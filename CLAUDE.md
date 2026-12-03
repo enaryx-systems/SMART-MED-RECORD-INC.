@@ -73,9 +73,14 @@ pnpm run build    # next build (output: standalone)
   than growing an existing one.
 - **Database access** goes through `PrismaService` ([common/prisma/prisma.service.ts](apps/api/src/common/prisma/prisma.service.ts)),
   a global provider. The generated client is the standard `@prisma/client` (no custom output path).
-- **Auth**: JWT bearer tokens (`@nestjs/jwt` + `passport-jwt`), issued by `POST /api/auth/login`
-  ([modules/auth/auth.service.ts](apps/api/src/modules/auth/auth.service.ts)). A global
-  `JwtAuthGuard` + `RolesGuard` protect every route by default — opt out with `@Public()`
+- **Auth**: [Clerk](https://clerk.com). The portal signs in with Clerk's `<SignIn>`
+  ([app/portal/login/page.tsx](apps/web/app/portal/login/page.tsx)) and sends Clerk's session JWT
+  as a bearer token; the API verifies it with `@clerk/backend` in the global
+  [ClerkAuthGuard](apps/api/src/common/auth/clerk-auth.guard.ts) and maps it to a `User` row by
+  `clerkUserId` (`GET /api/auth/me` returns that user). There is no API login endpoint and no
+  self sign-up: admins create logins (Users, or **Approve** on a Leads row), and the login page's
+  **Request access** form files a "Portal registration" lead for an admin to approve or reject.
+  The global guard + `RolesGuard` protect every route by default — opt out with `@Public()`
   ([common/auth/public.decorator.ts](apps/api/src/common/auth/public.decorator.ts)), restrict by
   role with `@Roles(Role.ADMIN)`, and read the authenticated user with `@CurrentUser()`.
 - **Multi-tenancy & roles**: every `User` and `Case` belongs to an `Organization`
@@ -92,8 +97,16 @@ pnpm run build    # next build (output: standalone)
   state machines in [modules/workflow/case-workflow.ts](apps/api/src/modules/workflow/case-workflow.ts)
   (unit-tested). Never set `Case.status` / `OrderLine.status` directly — go through
   `WorkflowService`, which applies the transition with an optimistic status guard, writes the case
-  timeline and sends templated emails after commit. Control point: nothing moves to processing
-  until the client's approval is recorded (`approvedAt`, `approvedById`, `approvedIp`).
+  timeline and sends templated emails after commit. There is **no client
+  approval step**: once records are in, the coordinator prepares an internal estimate (pricing
+  only, never sent to the client), assigns each line and starts processing; the due date is set
+  when processing starts. `AWAITING_APPROVAL` / `APPROVED_ASSIGNED` and the `approved*` columns
+  remain only for older cases.
+  Delivery is explicit: once every line is released the case waits in `FINAL_AUDIT` until an
+  admin presses **Send to client** (`POST /api/cases/:id/send-to-client`), which sets
+  `Case.sentToClientAt`, delivers the case and emails the client. Until then the client sees no
+  released versions, staff-uploaded files or the case invoice. Sending force-releases any service
+  that isn't released yet (with a confirm prompt that names services with no content).
 - **Deliverables are edited in the portal, never in Word/Excel.** Each of the 18 services has a
   locked template ([modules/deliverables/templates.ts](apps/api/src/modules/deliverables/templates.ts));
   content is versioned JSON (`Deliverable`), validated by
@@ -101,6 +114,8 @@ pnpm run build    # next build (output: standalone)
   create the next. DOCX/XLSX/PDF/hyperlinked-PDF files are generated from that JSON by
   `modules/deliverables/exporters/`. Human-only fields (damages, policy limits, examiner findings,
   physician opinions) are never filled automatically.
+- **No AI features.** Record extraction, AI case summaries and semantic search were removed (no
+  OpenAI/Qdrant, and no Redis/BullMQ job queue). Don't reintroduce them without a decision to.
 - **PHI**: real sample deliverables live in the git-ignored `Smart Med Records - All Uploaded Files
 (PDF)/` folder — reference only, never commit, never copy patient data into code, seeds or tests
   (synthetic names only). Default emails carry the case reference, not patient names.
@@ -140,10 +155,14 @@ pnpm run build    # next build (output: standalone)
   every `/portal/*` request to `/` and the header/footer drop their portal links; set to `true`
   (and redeploy) once the API is hosted. `middleware.ts` also only runs `clerkMiddleware()` when
   the flag is on, so the marketing build needs no Clerk keys.
-- **`apps/api` currently has no production host.** `apps/api/Dockerfile` and the root
-  `docker-compose.yml` exist for local/self-hosted use, but there is no CI deploy step and no
-  cloud target configured. Treat this as a known gap, not an oversight — don't invent Kubernetes
-  manifests or cloud credentials that don't exist for this project.
+- **`apps/api` is hosted on Render** via the root [render.yaml](render.yaml) Blueprint: the API
+  runs from `apps/api/Dockerfile` (auto-deploys from `development`), with a Render Postgres
+  database and a persistent disk for uploaded records (`UPLOAD_ROOT=/var/data/uploads`). Secrets
+  (`CLERK_SECRET_KEY`, `FRONTEND_URL`, `APP_URL`, SendGrid) are entered in the Render dashboard,
+  never committed. The container never runs migrations — apply them from a machine with
+  `DATABASE_URL=<Render external URL> pnpm --dir apps/api exec prisma migrate deploy`. Starting
+  logins for a fresh database come from `pnpm --dir apps/api run accounts:create` (one per role,
+  random passwords, printed once); `seed.ts` is demo data for local use only.
 - CI (`.github/workflows/quality-gate.yml`) covers policy checks, lint/typecheck, build, dependency
   audit, and a Docker image build + Trivy vulnerability scan (HIGH/CRITICAL fails the build) for
   both apps — but stops at "image builds and is scanned," not "image is pushed and deployed."

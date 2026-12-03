@@ -16,6 +16,11 @@ const RESOLVED_STATUSES = new Set<CaseStatus>([
   "CANCELED",
 ]);
 
+/** The deadline no longer applies once a case is in one of these states. */
+export function isResolvedStatus(status: CaseStatus) {
+  return RESOLVED_STATUSES.has(status);
+}
+
 function dayDiff(dueAt: Date, now: Date) {
   const msPerDay = 1000 * 60 * 60 * 24;
   const dueMidnight = new Date(dueAt.getFullYear(), dueAt.getMonth(), dueAt.getDate());

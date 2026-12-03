@@ -1,5 +1,6 @@
 import { Banknote, ClipboardCheck, ClipboardList, PenLine, ShieldCheck, User } from "lucide-react";
 import { ROLE_LABEL, type Role } from "@/lib/types/portal";
+import { withExportText } from "@/lib/utils/export-text";
 
 // Every role gets its own designated color, distinct from the case-status
 // palette (STATUS_COLOR in lib/types/portal.ts) so a role pill is never
@@ -16,7 +17,7 @@ const ROLE_STYLE: Record<
   BILLING: { bg: "bg-[#7C5295]/20", text: "text-[#7C5295]", icon: Banknote },
 };
 
-export function RoleBadge({ role }: { role: Role }) {
+function RoleBadgeImpl({ role }: { role: Role }) {
   const { bg, text, icon: Icon } = ROLE_STYLE[role];
   return (
     <span
@@ -27,3 +28,6 @@ export function RoleBadge({ role }: { role: Role }) {
     </span>
   );
 }
+
+/** Downloads: RoleBadge exports as plain text. */
+export const RoleBadge = withExportText(RoleBadgeImpl, (p) => ROLE_LABEL[p.role]);

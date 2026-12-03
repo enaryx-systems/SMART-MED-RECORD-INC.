@@ -11,8 +11,7 @@ import { Button } from "@/components/portal/button";
 // Rates & SLA (Build Spec §7.8): the numbers behind estimates, EDDs and the
 // follow-up schedule.
 
-const INPUT =
-  "w-full rounded-lg border-2 border-pine/20 px-3 py-2 text-sm outline-none focus:border-emerald";
+const INPUT = "portal-input";
 
 export default function SettingsPage() {
   const queryClient = useQueryClient();
@@ -42,7 +41,7 @@ export default function SettingsPage() {
   if (!form) return <p className="text-sm text-ink/50">Loading…</p>;
   const num = (label: string, value: number, set: (n: number) => void, hint?: string) => (
     <label className="block">
-      <span className="mb-1 block text-xs font-semibold text-ink/70">{label}</span>
+      <span className="portal-field-label">{label}</span>
       <input
         type="number"
         min={0}
@@ -50,7 +49,7 @@ export default function SettingsPage() {
         onChange={(e) => set(Number(e.target.value) || 0)}
         className={INPUT}
       />
-      {hint && <span className="mt-0.5 block text-[10px] text-ink/50">{hint}</span>}
+      {hint && <span className="portal-field-hint block">{hint}</span>}
     </label>
   );
   const rates = form.rates;
@@ -70,8 +69,8 @@ export default function SettingsPage() {
       />
       {message && <p className="rounded-lg bg-mint/50 px-4 py-2 text-sm text-pine">{message}</p>}
       <div className="grid gap-6 lg:grid-cols-2">
-        <div className="rounded-2xl border-[1.5px] border-pine/30 bg-white p-6">
-          <h3 className="mb-4 text-lg font-semibold text-pine">Estimate calculator</h3>
+        <div className="portal-card portal-card-pad">
+          <h3 className="portal-section-title mb-4 text-pine">Estimate calculator</h3>
           <div className="grid gap-3 sm:grid-cols-2">
             {num("Focus pages / hour", rates.focusPagesPerHour, setRate("focusPagesPerHour"))}
             {num(
@@ -101,8 +100,8 @@ export default function SettingsPage() {
             {num("Rush surcharge %", form.rushPct, (n) => setForm({ ...form, rushPct: n }))}
           </div>
         </div>
-        <div className="rounded-2xl border-[1.5px] border-pine/30 bg-white p-6">
-          <h3 className="mb-4 text-lg font-semibold text-pine">Turnaround & follow-up</h3>
+        <div className="portal-card portal-card-pad">
+          <h3 className="portal-section-title mb-4 text-pine">Turnaround & follow-up</h3>
           <div className="grid gap-3 sm:grid-cols-2">
             {num("SLA (business days)", form.slaBusinessDays, (n) =>
               setForm({ ...form, slaBusinessDays: n }),
@@ -125,7 +124,7 @@ export default function SettingsPage() {
               type="checkbox"
               checked={form.lockDeliverablesUntilPaid}
               onChange={(e) => setForm({ ...form, lockDeliverablesUntilPaid: e.target.checked })}
-              className="h-4 w-4 accent-emerald"
+              className="portal-checkbox"
             />
             Clients can download final files only after the invoice is paid
           </label>

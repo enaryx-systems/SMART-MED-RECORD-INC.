@@ -12,18 +12,17 @@ import {
   updateMissingRecord,
 } from "@/lib/api/workflow";
 import { formatPdfRef, parsePdfRef, type MissingRecord } from "@/lib/types/deliverable";
-import { Button } from "@/components/portal/button";
+import { Button, IconButton } from "@/components/portal/button";
+import { Dropdown } from "@/components/ui/dropdown";
+import { DataTable, type DataTableColumn } from "@/components/portal/data-table";
+import { Input } from "@/components/portal/form-field";
+import { Tag } from "@/components/portal/tag";
 
-const card =
-  "rounded-2xl border-[1.5px] border-pine/30 bg-white p-6 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]";
-const INPUT =
-  "w-full rounded-lg border border-pine/25 bg-white px-2 py-1.5 text-xs outline-none focus:border-emerald";
-
-const STATUS_STYLE: Record<MissingRecord["status"], string> = {
-  OPEN: "bg-gold/15 text-gold",
-  REQUESTED: "bg-[#2F6F9F]/15 text-[#2F6F9F]",
-  RECEIVED: "bg-emerald/15 text-emerald",
-  DISMISSED: "bg-ink/10 text-ink/50",
+const STATUS_TONE: Record<MissingRecord["status"], string> = {
+  OPEN: "#B78A3D",
+  REQUESTED: "#2F6F9F",
+  RECEIVED: "#00856F",
+  DISMISSED: "#6B7568",
 };
 
 /**
@@ -100,177 +99,186 @@ export function MissingRecordsCard({
   if (mode === "client" && data.length === 0) return null;
   const staff = mode !== "client";
 
+  const columns: DataTableColumn<MissingRecord>[] = [
+    { key: "period", header: "Date/Period", value: (m) => m.period, render: (m) => m.period },
+    {
+      key: "provider",
+      header: "Provider/Facility",
+      value: (m) => m.provider ?? "Unknown",
+      filter: true,
+      render: (m) => m.provider ?? "Unknown",
+    },
+    {
+      key: "needed",
+      header: "What records are needed",
+      value: (m) => m.needed,
+      render: (m) => m.needed,
+    },
+    {
+      key: "certainty",
+      header: "Confirmatory/Probable",
+      value: (m) => (m.certainty === "CONFIRMATORY" ? "Confirmatory" : "Probable"),
+      filter: true,
+      render: (m) => (m.certainty === "CONFIRMATORY" ? "Confirmatory" : "Probable"),
+    },
+    {
+      key: "statement",
+      header: "Statement",
+      value: (m) => m.statement ?? "",
+      render: (m) => m.statement ?? "",
+    },
+    {
+      key: "refs",
+      header: "PDF Ref",
+      value: (m) => formatPdfRef(m.pageRefs),
+      render: (m) => <span className="text-[#000099]">{formatPdfRef(m.pageRefs) || "-"}</span>,
+    },
+    {
+      key: "status",
+      header: "Status",
+      value: (m) => m.status.toLowerCase(),
+      filter: true,
+      render: (m) => (
+        <Tag color={STATUS_TONE[m.status]}>
+          {m.status.charAt(0) + m.status.slice(1).toLowerCase()}
+        </Tag>
+      ),
+    },
+  ];
+
+  const cell = "px-2 py-2 align-top";
+  const small = "!h-[30px] !px-2 !text-xs";
+  const addRow = staff && (
+    <tr>
+      <td className={cell}>
+        <Input
+          className={small}
+          aria-label="Date/Period"
+          placeholder="06/16/2025"
+          value={draft.period}
+          onChange={(e) => setDraft({ ...draft, period: e.target.value })}
+        />
+      </td>
+      <td className={cell}>
+        <Input
+          className={small}
+          aria-label="Provider/Facility"
+          placeholder="Unknown"
+          value={draft.provider}
+          onChange={(e) => setDraft({ ...draft, provider: e.target.value })}
+        />
+      </td>
+      <td className={cell}>
+        <Input
+          className={small}
+          aria-label="What records are needed"
+          placeholder="Traffic Collision Report"
+          value={draft.needed}
+          onChange={(e) => setDraft({ ...draft, needed: e.target.value })}
+        />
+      </td>
+      <td className={cell}>
+        <Dropdown
+          size="sm"
+          aria-label="Certainty"
+          value={draft.certainty}
+          onChange={(v) => setDraft({ ...draft, certainty: v as MissingRecord["certainty"] })}
+          options={[
+            { value: "PROBABLE", label: "Probable" },
+            { value: "CONFIRMATORY", label: "Confirmatory" },
+          ]}
+        />
+      </td>
+      <td className={cell}>
+        <Input
+          className={small}
+          aria-label="Statement"
+          value={draft.statement}
+          onChange={(e) => setDraft({ ...draft, statement: e.target.value })}
+        />
+      </td>
+      <td className={cell}>
+        <Input
+          className={small}
+          aria-label="PDF Ref"
+          placeholder="4-6"
+          value={draft.refs}
+          onChange={(e) => setDraft({ ...draft, refs: e.target.value })}
+        />
+      </td>
+      <td colSpan={2} className={`${cell} text-right`}>
+        <Button
+          size="sm"
+          disabled={!draft.period || draft.needed.length < 2 || add.isPending}
+          onClick={() => add.mutate()}
+        >
+          <Plus size={12} /> Add
+        </Button>
+      </td>
+    </tr>
+  );
+
   return (
-    <div className={card}>
-      <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h3 className="text-lg font-semibold text-pine">Missing medical records</h3>
-          <p className="text-xs text-ink/60">
-            {staff
-              ? "Gaps found while processing. They appear in the Delivery Mail and on the client's case page."
-              : "Please retrieve these records and upload them on this page; we'll revise the deliverables."}
-          </p>
-        </div>
-        {mode === "admin" && data.some((d) => d.status === "OPEN") && (
-          <Button
-            size="md"
-            variant="secondary"
-            onClick={() => request.mutate()}
-            disabled={request.isPending}
-          >
-            <Send size={14} /> Request from client
-          </Button>
-        )}
-      </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-xs">
-          <thead>
-            <tr className="border-b border-mint text-left font-bold uppercase tracking-wide text-ink/50">
-              <th className="px-2 py-2">Date/Period</th>
-              <th className="px-2 py-2">Provider/Facility</th>
-              <th className="px-2 py-2">What records are needed</th>
-              <th className="px-2 py-2">Confirmatory/Probable</th>
-              <th className="px-2 py-2">Statement</th>
-              <th className="px-2 py-2">PDF Ref</th>
-              <th className="px-2 py-2">Status</th>
-              <th className="px-2 py-2" />
-            </tr>
-          </thead>
-          <tbody>
-            {data.map((m) => (
-              <tr key={m.id} className="border-b border-mint/60 align-top">
-                <td className="px-2 py-2">{m.period}</td>
-                <td className="px-2 py-2">{m.provider ?? "Unknown"}</td>
-                <td className="px-2 py-2">{m.needed}</td>
-                <td className="px-2 py-2">
-                  {m.certainty === "CONFIRMATORY" ? "Confirmatory" : "Probable"}
-                </td>
-                <td className="px-2 py-2">{m.statement ?? ""}</td>
-                <td className="px-2 py-2 text-[#000099]">{formatPdfRef(m.pageRefs) || "-"}</td>
-                <td className="px-2 py-2">
-                  <span
-                    className={`rounded-full px-2 py-0.5 font-semibold ${STATUS_STYLE[m.status]}`}
-                  >
-                    {m.status.toLowerCase()}
-                  </span>
-                </td>
-                <td className="whitespace-nowrap px-2 py-2 text-right">
-                  {!staff && m.status !== "RECEIVED" && (
-                    <button
-                      className="font-semibold text-emerald hover:underline"
-                      onClick={() => update.mutate({ id: m.id, status: "RECEIVED" })}
-                    >
-                      Mark provided
-                    </button>
-                  )}
-                  {staff && (
-                    <span className="flex justify-end gap-2">
-                      <select
-                        value={m.status}
-                        onChange={(e) =>
-                          update.mutate({
-                            id: m.id,
-                            status: e.target.value as MissingRecord["status"],
-                          })
-                        }
-                        className="rounded border border-pine/25 px-1 py-0.5"
-                      >
-                        {(["OPEN", "REQUESTED", "RECEIVED", "DISMISSED"] as const).map((s) => (
-                          <option key={s} value={s}>
-                            {s.toLowerCase()}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        title="Delete"
-                        onClick={() => remove.mutate(m.id)}
-                        className="text-ink/40 hover:text-red-600"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </span>
-                  )}
-                </td>
-              </tr>
-            ))}
+    <div className="space-y-2">
+      <DataTable
+        title="Missing medical records"
+        description={
+          staff
+            ? "Gaps found while processing. They appear in the Delivery Mail and on the client's case page."
+            : "Please retrieve these records and upload them on this page; we'll revise the deliverables."
+        }
+        actions={
+          mode === "admin" &&
+          data.some((d) => d.status === "OPEN") && (
+            <Button
+              variant="secondary"
+              onClick={() => request.mutate()}
+              disabled={request.isPending}
+            >
+              <Send size={14} /> Request from client
+            </Button>
+          )
+        }
+        columns={columns}
+        rows={data}
+        rowKey={(m) => m.id}
+        emptyLabel="No missing records."
+        footerRow={addRow || undefined}
+        renderActions={(m) => (
+          <span className="flex justify-end gap-2">
+            {!staff && m.status !== "RECEIVED" && (
+              <Button
+                variant="link"
+                size="sm"
+                onClick={() => update.mutate({ id: m.id, status: "RECEIVED" })}
+              >
+                Mark provided
+              </Button>
+            )}
             {staff && (
-              <tr className="align-top">
-                <td className="px-1 py-2">
-                  <input
-                    className={INPUT}
-                    placeholder="06/16/2025"
-                    value={draft.period}
-                    onChange={(e) => setDraft({ ...draft, period: e.target.value })}
-                  />
-                </td>
-                <td className="px-1 py-2">
-                  <input
-                    className={INPUT}
-                    placeholder="Unknown"
-                    value={draft.provider}
-                    onChange={(e) => setDraft({ ...draft, provider: e.target.value })}
-                  />
-                </td>
-                <td className="px-1 py-2">
-                  <input
-                    className={INPUT}
-                    placeholder="Traffic Collision Report"
-                    value={draft.needed}
-                    onChange={(e) => setDraft({ ...draft, needed: e.target.value })}
-                  />
-                </td>
-                <td className="px-1 py-2">
-                  <select
-                    className={INPUT}
-                    value={draft.certainty}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        certainty: e.target.value as MissingRecord["certainty"],
-                      })
-                    }
-                  >
-                    <option value="PROBABLE">Probable</option>
-                    <option value="CONFIRMATORY">Confirmatory</option>
-                  </select>
-                </td>
-                <td className="px-1 py-2">
-                  <input
-                    className={INPUT}
-                    value={draft.statement}
-                    onChange={(e) => setDraft({ ...draft, statement: e.target.value })}
-                  />
-                </td>
-                <td className="px-1 py-2">
-                  <input
-                    className={INPUT}
-                    placeholder="4-6"
-                    value={draft.refs}
-                    onChange={(e) => setDraft({ ...draft, refs: e.target.value })}
-                  />
-                </td>
-                <td colSpan={2} className="px-1 py-2 text-right">
-                  <Button
-                    size="sm"
-                    disabled={!draft.period || draft.needed.length < 2 || add.isPending}
-                    onClick={() => add.mutate()}
-                  >
-                    <Plus size={12} /> Add
-                  </Button>
-                </td>
-              </tr>
+              <span className="flex justify-end gap-2">
+                <Dropdown
+                  value={m.status}
+                  size="sm"
+                  className="w-32"
+                  aria-label="Status"
+                  onChange={(v) =>
+                    update.mutate({ id: m.id, status: v as MissingRecord["status"] })
+                  }
+                  options={(["OPEN", "REQUESTED", "RECEIVED", "DISMISSED"] as const).map((s) => ({
+                    value: s,
+                    label: s.charAt(0) + s.slice(1).toLowerCase(),
+                  }))}
+                />
+                <IconButton label="Delete" tone="danger" onClick={() => remove.mutate(m.id)}>
+                  <Trash2 size={14} />
+                </IconButton>
+              </span>
             )}
-            {!staff && data.length === 0 && (
-              <tr>
-                <td colSpan={8} className="py-4 text-center text-ink/50">
-                  No missing records.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-      {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+          </span>
+        )}
+      />
+      {error && <p className="text-xs text-red-600">{error}</p>}
     </div>
   );
 }

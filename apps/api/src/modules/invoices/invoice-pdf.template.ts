@@ -21,6 +21,46 @@ function escapeHtml(value: string) {
     .replace(/"/g, "&quot;");
 }
 
+interface ServiceCharge {
+  service: string;
+  cents: number;
+}
+
+/**
+ * The case invoice form writes its services into the line's description as
+ * "Medical Chronology — $500.00; Narrative Summary — $300.00" (one invoice line
+ * per case), optionally followed by ". <note>". Splits that back into one row
+ * per service. Anything that doesn't parse, or doesn't add up to the line's
+ * amount, is shown as plain text, as before.
+ */
+export function splitServiceCharges(
+  description: string,
+  amountCents: number,
+): { charges: ServiceCharge[]; note: string } | null {
+  const parts = description.split("; ");
+  const charges: ServiceCharge[] = [];
+  let note = "";
+  for (let i = 0; i < parts.length; i++) {
+    let part = parts[i];
+    if (i === parts.length - 1) {
+      // a trailing note: "… — $10.76. Rush requested"
+      const dot = part.search(/\$[\d,]+\.\d{2}\. /);
+      if (dot >= 0) {
+        const end = part.indexOf(". ", dot);
+        note = part.slice(end + 2).trim();
+        part = part.slice(0, end);
+      }
+    }
+    const sep = part.lastIndexOf(" — $");
+    if (sep <= 0) return null;
+    const money = part.slice(sep + 4).replace(/,/g, "");
+    if (!/^\d+\.\d{2}$/.test(money)) return null;
+    charges.push({ service: part.slice(0, sep).trim(), cents: Math.round(Number(money) * 100) });
+  }
+  const total = charges.reduce((t, c) => t + c.cents, 0);
+  return charges.length > 0 && total === amountCents ? { charges, note } : null;
+}
+
 /**
  * Server-side counterpart of apps/web/lib/utils/invoice-print.ts's HTML
  * template — deliberately duplicated rather than shared (the two apps
@@ -28,15 +68,38 @@ function escapeHtml(value: string) {
  * renders this exact markup to a PDF.
  */
 export function renderInvoiceHtml(invoice: InvoiceForPdf, logoDataUri: string): string {
+  const multiCase = invoice.lineItems.length > 1;
   const lineItemRows = invoice.lineItems
-    .map(
-      (li, i) => `
-      <tr class="${i % 2 === 1 ? "alt" : ""}">
-        <td>${escapeHtml(li.case.caseNumber)}</td>
+    .map((li) => {
+      const split = splitServiceCharges(li.description, li.amountCents);
+      if (!split) {
+        return `
+      <tr>
+        <td class="case">${escapeHtml(li.case.caseNumber)}</td>
         <td>${escapeHtml(li.description)}</td>
         <td class="right">${formatAmount(li.amountCents)}</td>
+      </tr>`;
+      }
+      const rows = split.charges
+        .map(
+          (c, i) => `
+      <tr class="${i % 2 === 1 ? "alt" : ""}">
+        ${i === 0 ? `<td class="case" rowspan="${split.charges.length}">${escapeHtml(li.case.caseNumber)}</td>` : ""}
+        <td>${escapeHtml(c.service)}</td>
+        <td class="right">${formatAmount(c.cents)}</td>
       </tr>`,
-    )
+        )
+        .join("");
+      const note = split.note
+        ? `
+      <tr><td></td><td colspan="2" class="note">Note: ${escapeHtml(split.note)}</td></tr>`
+        : "";
+      const subtotal = multiCase
+        ? `
+      <tr class="subtotal"><td></td><td>Subtotal — ${escapeHtml(li.case.caseNumber)}</td><td class="right">${formatAmount(li.amountCents)}</td></tr>`
+        : "";
+      return rows + note + subtotal;
+    })
     .join("");
 
   return `<!doctype html>
@@ -84,7 +147,12 @@ export function renderInvoiceHtml(invoice: InvoiceForPdf, logoDataUri: string): 
   table { width: 100%; border-collapse: collapse; margin-top: 28px; }
   thead th { background: #00453A; color: #fff; text-align: left; padding: 10px 12px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; }
   thead th.right, td.right { text-align: right; }
-  tbody td { padding: 10px 12px; font-size: 13px; border-bottom: 1px solid #DCE9E2; }
+  tbody td { padding: 10px 12px; font-size: 13px; border-bottom: 1px solid #DCE9E2; vertical-align: middle; }
+  td.right, th.right { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  th.case, td.case { width: 110px; white-space: nowrap; }
+  td.case { vertical-align: top; font-weight: 700; color: #00453A; background: #fff; }
+  td.note { font-size: 12px; font-style: italic; color: #6B7568; }
+  tr.subtotal td { font-weight: 700; color: #00453A; background: #EEF5F1; }
   tbody tr.alt { background: #F7F9F9; }
   tfoot td { padding: 12px; font-size: 15px; font-weight: 700; color: #00453A; border-top: 2px solid #00453A; }
 
@@ -152,7 +220,7 @@ export function renderInvoiceHtml(invoice: InvoiceForPdf, logoDataUri: string): 
 
       <table>
         <thead>
-          <tr><th>Case</th><th>Description</th><th class="right">Amount</th></tr>
+          <tr><th class="case">Case</th><th>Service</th><th class="right">Amount</th></tr>
         </thead>
         <tbody>
           ${lineItemRows}

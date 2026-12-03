@@ -17,7 +17,6 @@ export interface QaContext {
   patientSex: "M" | "F" | "X" | null;
   dateOfInjury: string | null; // ISO
   mmrPageCount: number;
-  approvedAt: Date | null;
   reviewerPassed: boolean;
   /** Billing Summary total, when the case also orders BS (for DL totals). */
   billingTotalCents: number | null;
@@ -227,12 +226,6 @@ export function runQa(content: DeliverableContent, ctx: QaContext): QaCheck[] {
     });
   }
 
-  add({
-    key: "approval",
-    label: "Client approval on record",
-    passed: !!ctx.approvedAt,
-    blocking: true,
-  });
   add({
     key: "reviewer",
     label: "Reviewer passed this service",

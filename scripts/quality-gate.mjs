@@ -178,7 +178,7 @@ function collectFiles(directory) {
 export function runQualityGate(root = ROOT) {
   const files = [join(root, "apps", "api", "src"), join(root, "apps", "web")]
     .flatMap(collectFiles)
-    .filter((file) => !/[\\/](?:\.next|node_modules|dist)[\\/]/.test(file));
+    .filter((file) => !/[\\/](?:\.next|\.next-dev|node_modules|dist)[\\/]/.test(file));
   const findings = files.flatMap((absolute) => {
     const file = relative(root, absolute);
     return analyzeSource(readFileSync(absolute, "utf8"), file);

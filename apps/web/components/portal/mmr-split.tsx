@@ -24,6 +24,7 @@ import {
 import { ApiError } from "@/lib/api/client";
 import { fetchMmrUrl } from "@/lib/api/workflow";
 import { mmrHref } from "@/lib/auth/role-routes";
+import { Button, IconButton } from "@/components/portal/button";
 
 // Split-screen merged records: the PDF docks to the right of the portal and
 // the page on the left keeps working (fill the estimate, assign staff, edit a
@@ -201,19 +202,13 @@ export function MmrSplitPanel() {
       >
         {handle}
         <div className="flex items-center gap-2 border-b border-mint px-3 py-2.5">
-          <FileText size={15} className="text-emerald" />
+          <FileText size={15} />
           <div className="mr-auto min-w-0 truncate text-sm font-semibold text-pine">
             {doc.fileName}
           </div>
-          <button
-            type="button"
-            onClick={close}
-            className="rounded-lg p-1.5 text-ink/60 hover:bg-mint hover:text-ink"
-            aria-label="Close document"
-            title="Close (Esc)"
-          >
+          <IconButton label="Close document" onClick={close} title="Close (Esc)">
             <X size={16} />
-          </button>
+          </IconButton>
         </div>
         <div className="relative flex-1 overflow-auto bg-[#525659]">
           {isImage ? (
@@ -247,23 +242,22 @@ export function MmrSplitPanel() {
       {handle}
 
       <div className="flex flex-wrap items-center gap-2 border-b border-mint px-3 py-2.5">
-        <BookOpen size={15} className="text-emerald" />
+        <BookOpen size={15} />
         <div className="mr-auto min-w-0">
           <div className="truncate text-sm font-semibold text-pine">Merged medical records</div>
-          <div className="truncate text-[11px] text-ink/50">
+          <div className="truncate text-xs text-ink/50">
             {target.label ? `${target.label} · ` : ""}
             {pageCount} pages · page number = PDF REF
           </div>
         </div>
-        <button
-          type="button"
+        <IconButton
+          bordered
+          label="Previous page"
           onClick={() => goTo(page - 1)}
           disabled={page <= 1}
-          className="rounded-lg border border-pine/20 p-1.5 text-pine hover:bg-mint disabled:opacity-40"
-          aria-label="Previous page"
         >
           <ChevronLeft size={14} />
-        </button>
+        </IconButton>
         <input
           type="number"
           min={1}
@@ -271,18 +265,17 @@ export function MmrSplitPanel() {
           value={page}
           onChange={(e) => goTo(Number(e.target.value) || 1)}
           aria-label="Page"
-          className="w-14 rounded-lg border border-pine/25 px-1.5 py-1 text-center text-sm outline-none focus:border-emerald"
+          className="portal-input !h-8 !w-16 !px-1 text-center"
         />
         <span className="text-xs text-ink/50">/ {pageCount}</span>
-        <button
-          type="button"
+        <IconButton
+          bordered
+          label="Next page"
           onClick={() => goTo(page + 1)}
           disabled={page >= pageCount}
-          className="rounded-lg border border-pine/20 p-1.5 text-pine hover:bg-mint disabled:opacity-40"
-          aria-label="Next page"
         >
           <ChevronRight size={14} />
-        </button>
+        </IconButton>
         <Link
           href={mmrHref(target.caseId, page)}
           target="_blank"
@@ -291,15 +284,9 @@ export function MmrSplitPanel() {
         >
           <ExternalLink size={14} />
         </Link>
-        <button
-          type="button"
-          onClick={close}
-          className="rounded-lg p-1.5 text-ink/60 hover:bg-mint hover:text-ink"
-          aria-label="Close records"
-          title="Close (Esc)"
-        >
+        <IconButton label="Close records" onClick={close} title="Close (Esc)">
           <X size={16} />
-        </button>
+        </IconButton>
       </div>
 
       <div className="relative flex-1 bg-[#525659]">
@@ -341,17 +328,12 @@ export function MmrButton({
   if (pageCount <= 0) return null;
   const showing = target?.caseId === caseId;
   return (
-    <button
-      type="button"
+    <Button
+      variant={showing ? "primary" : "secondary"}
       onClick={() => (showing ? close() : open({ caseId, pageCount, label }))}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-lg border-2 px-4 py-2 text-sm font-semibold transition-colors duration-fast ${
-        showing
-          ? "border-emerald bg-emerald text-white hover:bg-pine"
-          : "border-pine/25 bg-white text-pine hover:bg-mint/60"
-      }`}
     >
       <BookOpen size={14} />{" "}
       {showing ? "Hide merged records" : `View merged records (${pageCount} pp.)`}
-    </button>
+    </Button>
   );
 }

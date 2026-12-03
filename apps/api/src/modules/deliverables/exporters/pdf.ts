@@ -1,11 +1,23 @@
 import puppeteer from "puppeteer";
-import { PDFDocument, rgb, StandardFonts, type PDFPage } from "pdf-lib";
+import {
+  degrees,
+  PDFDocument,
+  PDFHexString,
+  PDFName,
+  rgb,
+  StandardFonts,
+  type PDFPage,
+  type PDFRef,
+} from "pdf-lib";
 import { mmrStamp } from "../../workflow/formatting";
 
 // PDF exports. Deliverables print from HTML via Chromium; the merged records,
 // exhibits and the hyperlinked PDF are assembled with pdf-lib.
 
-export async function htmlToPdf(html: string): Promise<Buffer> {
+export async function htmlToPdf(
+  html: string,
+  opts: { headerTemplate?: string | null } = {},
+): Promise<Buffer> {
   const browser = await puppeteer.launch({
     headless: true,
     executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
@@ -18,15 +30,38 @@ export async function htmlToPdf(html: string): Promise<Buffer> {
       format: "Letter",
       printBackground: true,
       displayHeaderFooter: true,
-      headerTemplate: "<span></span>",
+      headerTemplate: opts.headerTemplate || "<span></span>",
       footerTemplate:
         '<div style="font-size:8pt;width:100%;text-align:center;font-family:Times New Roman">Page <span class="pageNumber"></span> of <span class="totalPages"></span></div>',
-      margin: { top: "0.7in", bottom: "0.8in", left: "0.7in", right: "0.7in" },
+      margin: {
+        top: opts.headerTemplate ? "1.15in" : "0.7in",
+        bottom: "0.8in",
+        left: "0.7in",
+        right: "0.7in",
+      },
     });
     return Buffer.from(pdf);
   } finally {
     await browser.close();
   }
+}
+
+/** A thin black frame around every page (the Narrative Summary's page border). */
+export async function framePages(pdf: Buffer): Promise<Buffer> {
+  const doc = await PDFDocument.load(pdf);
+  const inset = 0.4 * 72;
+  for (const page of doc.getPages()) {
+    const { width, height } = page.getSize();
+    page.drawRectangle({
+      x: inset,
+      y: inset,
+      width: width - 2 * inset,
+      height: height - 2 * inset,
+      borderColor: rgb(0, 0, 0),
+      borderWidth: 0.75,
+    });
+  }
+  return Buffer.from(await doc.save());
 }
 
 /**
@@ -61,10 +96,66 @@ export interface MmrSource {
   bytes: Buffer;
 }
 
+/** MMR page stamp, as in the firm's reference MMR: Times Bold 16pt, dark red, lower right. */
+export const MMR_STAMP = { size: 16, right: 29, bottom: 21, color: rgb(0.5, 0, 0) };
+
+/**
+ * Where to draw a stamp so it sits `right`/`bottom` points from the visual
+ * lower-right corner and reads upright, whatever the page's /Rotate.
+ */
+export function stampPlacement(
+  box: { x: number; y: number; width: number; height: number },
+  rotation: number,
+  textWidth: number,
+  right = MMR_STAMP.right,
+  bottom = MMR_STAMP.bottom,
+) {
+  const { x, y, width: w, height: h } = box;
+  switch (((rotation % 360) + 360) % 360) {
+    case 90:
+      return { x: x + w - bottom, y: y + h - right - textWidth, rotate: 90 };
+    case 180:
+      return { x: x + right + textWidth, y: y + h - bottom, rotate: 180 };
+    case 270:
+      return { x: x + bottom, y: y + right + textWidth, rotate: 270 };
+    default:
+      return { x: x + w - right - textWidth, y: y + bottom, rotate: 0 };
+  }
+}
+
+/** One bookmark per merged document (title = file name without extension). */
+function addOutline(doc: PDFDocument, items: { title: string; pageIndex: number }[]) {
+  if (!items.length) return;
+  const ctx = doc.context;
+  const root = ctx.nextRef();
+  const refs: PDFRef[] = items.map(() => ctx.nextRef());
+  items.forEach((it, i) => {
+    ctx.assign(
+      refs[i],
+      ctx.obj({
+        Title: PDFHexString.fromText(it.title),
+        Parent: root,
+        Dest: [doc.getPage(it.pageIndex).ref, "Fit"],
+        ...(i > 0 ? { Prev: refs[i - 1] } : {}),
+        ...(i < items.length - 1 ? { Next: refs[i + 1] } : {}),
+      }),
+    );
+  });
+  ctx.assign(
+    root,
+    ctx.obj({ Type: "Outlines", First: refs[0], Last: refs[refs.length - 1], Count: refs.length }),
+  );
+  doc.catalog.set(PDFName.of("Outlines"), root);
+  doc.catalog.set(PDFName.of("PageMode"), PDFName.of("UseOutlines"));
+}
+
+const bookmarkTitle = (fileName: string) => fileName.replace(/\.[a-z0-9]{2,5}$/i, "").trim();
+
 /**
  * Merged Medical Records (Build Spec §8.2): every upload in order of receipt,
- * each page stamped 001… in the lower-left corner (x 24pt, y 18pt, Helvetica
- * 9pt, white box). Files that can't be read are reported, not silently lost.
+ * each page stamped 001… in the lower-right corner (Times Bold 16pt, dark
+ * red — the firm's reference MMR), with one bookmark per source document.
+ * Files that can't be read are reported, not silently lost.
  */
 export async function buildMmr(sources: MmrSource[]) {
   const out = await PDFDocument.create();
@@ -103,39 +194,45 @@ export async function buildMmr(sources: MmrSource[]) {
   }
 
   const total = out.getPageCount();
-  const font = await out.embedFont(StandardFonts.Helvetica);
+  const font = await out.embedFont(StandardFonts.TimesRomanBold);
   out.getPages().forEach((page: PDFPage, i: number) => {
     const label = mmrStamp(i + 1, total);
-    const w = font.widthOfTextAtSize(label, 9);
-    page.drawRectangle({ x: 22, y: 15, width: w + 4, height: 12, color: rgb(1, 1, 1) });
-    page.drawText(label, { x: 24, y: 18, size: 9, font, color: rgb(0, 0, 0) });
+    const at = stampPlacement(
+      page.getCropBox(),
+      page.getRotation().angle,
+      font.widthOfTextAtSize(label, MMR_STAMP.size),
+    );
+    page.drawText(label, {
+      x: at.x,
+      y: at.y,
+      size: MMR_STAMP.size,
+      font,
+      color: MMR_STAMP.color,
+      rotate: degrees(at.rotate),
+    });
   });
+  addOutline(
+    out,
+    bookmarks.map((b) => ({ title: bookmarkTitle(b.fileName), pageIndex: b.start - 1 })),
+  );
   out.setTitle("Merged Medical Records");
   return { bytes: Buffer.from(await out.save()), pageCount: total, skipped, bookmarks };
 }
 
-/** Exhibits (Build Spec §8.4): "Exhibit N" divider, then its MMR pages. */
+/** Exhibits (Build Spec §8.4): an "Exhibit N" divider (title only, as in the reference), then its MMR pages. */
 export async function buildExhibits(mmr: Buffer, exhibits: { label: string; pages: number[] }[]) {
   const source = await PDFDocument.load(mmr, { ignoreEncryption: true });
   const out = await PDFDocument.create();
   const bold = await out.embedFont(StandardFonts.TimesRomanBold);
-  const regular = await out.embedFont(StandardFonts.TimesRoman);
   const max = source.getPageCount();
   for (const [i, ex] of exhibits.entries()) {
     const divider = out.addPage([612, 792]);
     const title = `Exhibit ${i + 1}`;
     divider.drawText(title, {
       x: (612 - bold.widthOfTextAtSize(title, 28)) / 2,
-      y: 420,
+      y: 560,
       size: 28,
       font: bold,
-    });
-    const label = ex.label.slice(0, 90);
-    divider.drawText(label, {
-      x: Math.max(36, (612 - regular.widthOfTextAtSize(label, 14)) / 2),
-      y: 380,
-      size: 14,
-      font: regular,
     });
     const idx = ex.pages.filter((p) => p >= 1 && p <= max).map((p) => p - 1);
     const pages = await out.copyPages(source, idx);

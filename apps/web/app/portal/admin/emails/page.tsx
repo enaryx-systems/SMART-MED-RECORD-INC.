@@ -11,7 +11,9 @@ import {
 } from "@/lib/api/workflow";
 import type { EmailTemplate } from "@/lib/types/deliverable";
 import { PageHeader } from "@/components/portal/page-header";
-import { Button } from "@/components/portal/button";
+import { Button, Chip } from "@/components/portal/button";
+import { DataTable, type DataTableColumn } from "@/components/portal/data-table";
+import { Field, Input, Textarea } from "@/components/portal/form-field";
 
 const MERGE_FIELDS = [
   "Client Name",
@@ -53,37 +55,32 @@ function TemplateEditor({ t }: { t: EmailTemplate }) {
     },
   });
   return (
-    <details className="rounded-2xl border-[1.5px] border-pine/30 bg-white p-5">
-      <summary className="cursor-pointer text-sm font-semibold text-pine">
+    <details className="portal-card portal-card-pad">
+      <summary className="portal-card-title cursor-pointer text-pine">
         {t.label}{" "}
         {t.customized && (
-          <span className="ml-2 rounded bg-gold/15 px-1.5 py-0.5 text-[10px] text-gold">
+          <span className="ml-2 rounded bg-gold/15 px-1.5 py-0.5 text-2xs text-gold">
             customized
           </span>
         )}
       </summary>
       <div className="mt-4 space-y-3">
-        <input
-          value={subject}
-          onChange={(e) => setSubject(e.target.value)}
-          className="w-full rounded-lg border-2 border-pine/20 px-3 py-2 text-sm"
-        />
-        <textarea
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          rows={10}
-          className="w-full rounded-lg border-2 border-pine/20 px-3 py-2 font-mono text-xs"
-        />
+        <Field label="Subject">
+          <Input value={subject} onChange={(e) => setSubject(e.target.value)} />
+        </Field>
+        <Field label="Body">
+          <Textarea
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            rows={10}
+            className="font-mono !text-xs"
+          />
+        </Field>
         <div className="flex flex-wrap gap-1">
           {MERGE_FIELDS.map((f) => (
-            <button
-              key={f}
-              type="button"
-              onClick={() => setBody((b) => `${b}[${f}]`)}
-              className="rounded bg-mint px-1.5 py-0.5 text-[11px] text-pine hover:bg-emerald hover:text-white"
-            >
+            <Chip key={f} onClick={() => setBody((b) => `${b}[${f}]`)}>
               [{f}]
-            </button>
+            </Chip>
           ))}
         </div>
         <div className="flex items-center justify-end gap-2">
@@ -102,10 +99,44 @@ function TemplateEditor({ t }: { t: EmailTemplate }) {
   );
 }
 
+type LogEntry = NonNullable<Awaited<ReturnType<typeof fetchEmailLog>>>["data"][number];
+
+const logColumns: DataTableColumn<LogEntry>[] = [
+  {
+    key: "sent",
+    header: "Sent",
+    value: (e) => e.createdAt,
+    render: (e) => new Date(e.createdAt).toLocaleString(),
+    className: "whitespace-nowrap",
+  },
+  {
+    key: "case",
+    header: "Case",
+    value: (e) => e.case?.caseNumber ?? "",
+    render: (e) => e.case?.caseNumber ?? "—",
+  },
+  {
+    key: "template",
+    header: "Template",
+    value: (e) => e.templateKey,
+    filter: true,
+    render: (e) => e.templateKey,
+  },
+  { key: "to", header: "To", value: (e) => e.to, render: (e) => e.to },
+  { key: "subject", header: "Subject", value: (e) => e.subject, render: (e) => e.subject },
+  {
+    key: "status",
+    header: "Status",
+    value: (e) => e.status.toLowerCase(),
+    filter: true,
+    render: (e) => e.status.toLowerCase(),
+  },
+];
+
 export default function EmailsPage() {
   const { data = [] } = useQuery({ queryKey: ["email-templates"], queryFn: fetchEmailTemplates });
   const [page, setPage] = useState(1);
-  const { data: log } = useQuery({
+  const { data: log, isLoading: logLoading } = useQuery({
     queryKey: ["email-log", page],
     queryFn: () => fetchEmailLog(page),
   });
@@ -120,47 +151,19 @@ export default function EmailsPage() {
           <TemplateEditor key={`${t.key}-${t.customized}`} t={t} />
         ))}
       </div>
-      <div className="rounded-2xl border-[1.5px] border-pine/30 bg-white p-6">
-        <h3 className="mb-3 text-lg font-semibold text-pine">Email log</h3>
-        <table className="w-full text-xs">
-          <thead>
-            <tr className="border-b border-mint text-left font-bold uppercase tracking-wide text-ink/50">
-              <th className="py-2">Sent</th>
-              <th className="py-2">Case</th>
-              <th className="py-2">Template</th>
-              <th className="py-2">To</th>
-              <th className="py-2">Subject</th>
-              <th className="py-2">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(log?.data ?? []).map((e) => (
-              <tr key={e.id} className="border-b border-mint/60">
-                <td className="py-1.5">{new Date(e.createdAt).toLocaleString()}</td>
-                <td className="py-1.5">{e.case?.caseNumber ?? "—"}</td>
-                <td className="py-1.5">{e.templateKey}</td>
-                <td className="py-1.5">{e.to}</td>
-                <td className="py-1.5">{e.subject}</td>
-                <td className="py-1.5">{e.status.toLowerCase()}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {log && log.total > 50 && (
-          <div className="mt-3 flex justify-end gap-2">
-            <Button variant="secondary" disabled={page === 1} onClick={() => setPage((p) => p - 1)}>
-              Previous
-            </Button>
-            <Button
-              variant="secondary"
-              disabled={page * 50 >= log.total}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Next
-            </Button>
-          </div>
-        )}
-      </div>
+      <DataTable
+        title="Email log"
+        columns={logColumns}
+        rows={log?.data ?? []}
+        rowKey={(e) => e.id}
+        isLoading={logLoading}
+        emptyLabel="No emails sent yet."
+        page={log?.page ?? page}
+        pageSize={log?.pageSize ?? 50}
+        total={log?.total ?? 0}
+        onPageChange={setPage}
+        searchPlaceholder="Search this page…"
+      />
     </div>
   );
 }

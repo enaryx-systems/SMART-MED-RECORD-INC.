@@ -75,7 +75,7 @@ export default function AdminUserDetailPage() {
       </Link>
 
       <div className="grid gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
-        <div className="flex flex-col rounded-2xl border-[1.5px] border-pine/30 bg-white p-6 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]">
+        <div className="portal-card portal-card-pad flex flex-col">
           <div className="flex flex-col items-center text-center">
             <div
               className="flex h-20 w-20 items-center justify-center rounded-full text-2xl font-bold text-white shadow-card"
@@ -83,7 +83,7 @@ export default function AdminUserDetailPage() {
             >
               {initials(user.name)}
             </div>
-            <h2 className="mt-4 text-lg font-bold text-ink">{user.name}</h2>
+            <h2 className="portal-section-title mt-4 text-ink">{user.name}</h2>
             <div className="mt-1.5">
               <RoleBadge role={user.role} />
             </div>
@@ -100,11 +100,11 @@ export default function AdminUserDetailPage() {
           </div>
 
           <div className="mt-6 space-y-4 border-t border-mint pt-5">
-            <h3 className="text-xs font-bold uppercase tracking-wide text-emerald">Details</h3>
+            <h3 className="portal-label text-emerald">Details</h3>
             <div>
               <div className="text-xs text-ink/50">Email</div>
               <div className="mt-0.5 flex items-center gap-1.5 text-sm font-medium text-ink">
-                <Mail size={13} className="text-ink/40" />
+                <Mail size={13} />
                 <span className="truncate">{user.email}</span>
               </div>
             </div>
@@ -151,8 +151,8 @@ export default function AdminUserDetailPage() {
           </div>
         </div>
 
-        <div className="rounded-2xl border-[1.5px] border-pine/30 bg-white p-6 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]">
-          <h3 className="mb-4 flex items-center gap-2 text-lg font-bold text-pine">
+        <div className="portal-card portal-card-pad">
+          <h3 className="portal-section-title mb-4 flex items-center gap-2 text-pine">
             <FolderOpen size={18} />
             Recent cases {user.organization ? `— ${user.organization.name}` : ""}
           </h3>

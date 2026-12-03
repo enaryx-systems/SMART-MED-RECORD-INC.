@@ -4,7 +4,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from "@nestjs/common";
-import { Prisma, Role } from "@prisma/client";
+import { OrgKind, Prisma, Role } from "@prisma/client";
 import { PrismaService } from "../../common/prisma/prisma.service";
 import { ClerkService } from "../../common/auth/clerk.service";
 import { EmailService } from "../../common/email/email.service";
@@ -118,7 +118,13 @@ export class UsersService {
     return user;
   }
 
-  async create(dto: CreateUserDto) {
+  /**
+   * Creates the Clerk identity and the user row. With `newFirmName`, the user
+   * row also creates their client firm in the same (atomic) write, and
+   * `dto.organizationId` is ignored. If the database write fails, the Clerk
+   * identity is deleted again so no orphaned login is left behind.
+   */
+  async create(dto: CreateUserDto, opts: { newFirmName?: string } = {}) {
     if (!process.env.CLERK_SECRET_KEY) {
       throw new ServiceUnavailableException("Identity provider is not configured.");
     }
@@ -126,10 +132,12 @@ export class UsersService {
     const existing = await this.prisma.user.findUnique({ where: { email: dto.email } });
     if (existing) throw new BadRequestException("A user with this email already exists.");
 
-    const organization = await this.prisma.organization.findUnique({
-      where: { id: dto.organizationId },
-    });
-    if (!organization) throw new BadRequestException("Organization not found.");
+    if (!opts.newFirmName) {
+      const organization = await this.prisma.organization.findUnique({
+        where: { id: dto.organizationId },
+      });
+      if (!organization) throw new BadRequestException("Organization not found.");
+    }
 
     const [firstName, ...rest] = dto.name.trim().split(/\s+/);
     let clerkUserId: string;
@@ -148,16 +156,24 @@ export class UsersService {
       );
     }
 
-    const created = await this.prisma.user.create({
-      data: {
-        name: dto.name,
-        email: dto.email,
-        clerkUserId,
-        role: dto.role,
-        organizationId: dto.organizationId,
-      },
-      select: SELECT,
-    });
+    let created;
+    try {
+      created = await this.prisma.user.create({
+        data: {
+          name: dto.name,
+          email: dto.email,
+          clerkUserId,
+          role: dto.role,
+          organization: opts.newFirmName
+            ? { create: { name: opts.newFirmName, kind: OrgKind.CLIENT_FIRM } }
+            : { connect: { id: dto.organizationId } },
+        },
+        select: SELECT,
+      });
+    } catch (err) {
+      await this.clerk.client.users.deleteUser(clerkUserId).catch(() => null);
+      throw err;
+    }
 
     void this.email.send({
       to: dto.email,

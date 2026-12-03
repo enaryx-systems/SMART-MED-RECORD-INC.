@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import { addCaseComment, fetchCaseEvents } from "@/lib/api/client";
 import type { CaseEventType } from "@/lib/types/portal";
+import { Button } from "@/components/portal/button";
+import { Textarea } from "@/components/portal/form-field";
 
 const ICONS: Record<CaseEventType, React.ComponentType<{ size?: number; className?: string }>> = {
   NOTE: MessageSquare,
@@ -62,8 +64,8 @@ export function CaseTimeline({ caseId }: { caseId: string }) {
   });
 
   return (
-    <div className="rounded-2xl border-[1.5px] border-pine/30 bg-white p-6 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]">
-      <h3 className="mb-4 text-lg font-semibold text-pine">Activity & comments</h3>
+    <div className="portal-card portal-card-pad">
+      <h3 className="portal-section-title mb-4 text-pine">Activity & comments</h3>
 
       <div className="space-y-4">
         {isLoading && <p className="text-sm text-ink/50">Loading timeline…</p>}
@@ -92,27 +94,23 @@ export function CaseTimeline({ caseId }: { caseId: string }) {
       </div>
 
       <form
-        className="mt-6 flex flex-col gap-3 border-t border-mint pt-5 sm:flex-row"
+        className="mt-5 flex flex-col gap-2 border-t border-pine/10 pt-4 sm:flex-row sm:items-start"
         onSubmit={(e) => {
           e.preventDefault();
           if (comment.trim().length === 0) return;
           mutation.mutate(comment.trim());
         }}
       >
-        <textarea
+        <Textarea
           value={comment}
           onChange={(e) => setComment(e.target.value)}
           placeholder="Add a comment for this case…"
-          rows={2}
-          className="w-full flex-1 resize-none rounded-xl border-2 border-pine/25 bg-white px-4 py-2.5 text-sm outline-none focus:border-emerald focus:shadow-[0_0_0_3px_rgba(0,133,111,0.09)]"
+          aria-label="Comment"
+          className="flex-1 resize-none"
         />
-        <button
-          type="submit"
-          disabled={mutation.isPending || comment.trim().length === 0}
-          className="shrink-0 rounded-lg border border-pine bg-emerald px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-fast hover:bg-pine disabled:cursor-not-allowed disabled:opacity-60"
-        >
+        <Button type="submit" disabled={mutation.isPending || comment.trim().length === 0}>
           {mutation.isPending ? "Posting…" : "Post"}
-        </button>
+        </Button>
       </form>
     </div>
   );

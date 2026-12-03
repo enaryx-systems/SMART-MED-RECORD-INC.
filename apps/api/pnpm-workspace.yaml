@@ -15,6 +15,11 @@ auditConfig:
 
 # exceljs → archiver pulls old minimatch → brace-expansion with ReDoS advisories
 # (GHSA-qhr7-859c-m2p7, GHSA-6j4f-fj2g-mc7p). Force the patched lines.
+# express (via @nestjs/platform-express) pins proxy-addr / body-parser below
+# their patched releases, and the Prisma CLI's @prisma/config pins effect.
 overrides:
   "brace-expansion@<1.1.20": "1.1.20"
   "brace-expansion@>=2.0.0 <2.1.6": "2.1.6"
+  "proxy-addr@<2.0.8": "^2.0.8"
+  "body-parser@>=2.0.0 <2.4.0": "^2.4.0"
+  "effect@<3.22.1": "^3.22.1"

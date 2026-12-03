@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx";
 import { ROLE_LABEL, type UserSummary } from "@/lib/types/portal";
+import { downloadExcel } from "@/lib/utils/excel";
 
 function rowsFor(users: UserSummary[]): (string | number)[][] {
   return [
@@ -32,11 +33,14 @@ export function downloadUsersCsv(users: UserSummary[], fileName = "users.csv") {
 }
 
 export function downloadUsersExcel(users: UserSummary[], fileName = "users.xlsx") {
-  const worksheet = XLSX.utils.aoa_to_sheet(rowsFor(users));
-  worksheet["!cols"] = [{ wch: 22 }, { wch: 28 }, { wch: 12 }, { wch: 26 }, { wch: 14 }];
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, "Users");
-  XLSX.writeFile(workbook, fileName);
+  const [header, ...body] = rowsFor(users);
+  void downloadExcel(fileName, {
+    name: "Users",
+    title: "Users",
+    meta: [`${users.length} user${users.length === 1 ? "" : "s"}`],
+    columns: header.map((h) => ({ header: String(h) })),
+    rows: body,
+  });
 }
 
 function escapeHtml(value: string) {

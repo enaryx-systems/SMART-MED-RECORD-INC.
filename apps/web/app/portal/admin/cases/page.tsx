@@ -8,6 +8,7 @@ import {
   fetchCaseStats,
   fetchOrganizationOptions,
   fetchReviewers,
+  fetchAllPages,
 } from "@/lib/api/client";
 import {
   CASE_TYPE_LABEL,
@@ -21,9 +22,7 @@ import { DataTable, type DataTableColumn } from "@/components/portal/data-table"
 import { StatusPill } from "@/components/portal/status-pill";
 import { StatusFilterCards } from "@/components/portal/status-filter-cards";
 import { SearchFilterBar, type FilterColumn } from "@/components/portal/search-filter-bar";
-import { OrgBadge } from "@/components/portal/org-badge";
 import { ReviewerBadge } from "@/components/portal/reviewer-badge";
-import { DueBadge } from "@/components/portal/due-badge";
 import { useAppDispatch, useAppSelector } from "@/redux/hooks";
 import { setOrganizationFilter } from "@/redux/orgFilterSlice";
 import {
@@ -31,6 +30,7 @@ import {
   getCreatedRange,
   type CreatedRangePreset,
 } from "@/lib/utils/date-range";
+import { DueDate, EntityText } from "@/components/portal/tag";
 
 const PAGE_SIZE = 15;
 
@@ -124,7 +124,7 @@ function AdminCasesTable() {
       key: "organization",
       header: "Organization",
       render: (c) =>
-        c.organization && <OrgBadge id={c.organization.id} name={c.organization.name} />,
+        c.organization && <EntityText name={c.organization.name} colorKey={c.organization.id} />,
     },
     { key: "caseType", header: "Case Type", render: (c) => CASE_TYPE_LABEL[c.caseType] },
     {
@@ -144,12 +144,7 @@ function AdminCasesTable() {
       key: "dueAt",
       header: "Due",
       sortable: true,
-      render: (c) => (
-        <span className="flex flex-wrap items-center gap-2">
-          {c.dueAt ? new Date(c.dueAt).toLocaleDateString() : "—"}
-          <DueBadge dueAt={c.dueAt} status={c.status} />
-        </span>
-      ),
+      render: (c) => <DueDate dueAt={c.dueAt} status={c.status} />,
     },
     {
       key: "createdAt",
@@ -244,6 +239,24 @@ function AdminCasesTable() {
         sortBy={sortBy}
         sortDir={sortDir}
         onSortChange={onSortChange}
+        exportTitle="Case queue"
+        fetchAllRows={() =>
+          fetchAllPages((p, size) =>
+            fetchCases({
+              status,
+              caseType: caseType || undefined,
+              reviewerId: reviewerId || undefined,
+              createdFrom,
+              createdTo,
+              search: debouncedSearch || undefined,
+              sortBy,
+              sortDir,
+              organizationId: organizationId ?? undefined,
+              page: p,
+              pageSize: size,
+            }),
+          )
+        }
         onRowClick={(c) => router.push(`/portal/admin/cases/${c.id}`)}
       />
     </div>

@@ -22,6 +22,10 @@ async function bootstrap() {
   app.enableCors({
     origin: process.env.FRONTEND_URL ?? "http://localhost:3000",
     credentials: true,
+    // Let the web app read each download's real file name (cross-origin
+    // fetches can't see this header otherwise, and every file would be
+    // saved as "download (n)").
+    exposedHeaders: ["Content-Disposition"],
   });
 
   const config = new DocumentBuilder()

@@ -151,6 +151,12 @@ export class DeliverablesController {
   }
 
   @Roles(...VIEWERS)
+  @Get("cases/:id/mmr/contents")
+  mmrContents(@CurrentUser() user: AuthUser, @Param("id") id: string) {
+    return this.deliverables.mmrContents(user, id);
+  }
+
+  @Roles(...VIEWERS)
   @Get("cases/:id/mmr")
   async mmr(@CurrentUser() user: AuthUser, @Param("id") id: string, @Res() res: Response) {
     const file = await this.deliverables.mmrFile(user, id);

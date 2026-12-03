@@ -1,8 +1,9 @@
 import { SERVICE_BY_CODE } from "@/lib/data/service-catalog";
 import type { ServiceCode } from "@/lib/types/portal";
+import { withExportText } from "@/lib/utils/export-text";
 
 /** Ordered services as tracker-code chips (MC, NS, DL…), full name on hover. */
-export function ServiceChips({
+function ServiceChipsImpl({
   services,
   legacy = [],
 }: {
@@ -17,7 +18,7 @@ export function ServiceChips({
         <span
           key={code}
           title={SERVICE_BY_CODE[code].name}
-          className="rounded bg-mint px-1.5 py-0.5 text-[11px] font-semibold text-pine"
+          className="rounded bg-mint px-1.5 py-0.5 text-xs font-semibold text-pine"
         >
           {SERVICE_BY_CODE[code].trackerCode}
         </span>
@@ -26,7 +27,7 @@ export function ServiceChips({
         <span
           key={name}
           title="Requested before the service catalog"
-          className="rounded border border-dashed border-pine/30 px-1.5 py-0.5 text-[11px] text-ink/60"
+          className="rounded border border-dashed border-pine/30 px-1.5 py-0.5 text-xs text-ink/60"
         >
           {name}
         </span>
@@ -34,3 +35,8 @@ export function ServiceChips({
     </span>
   );
 }
+
+/** Downloads: ServiceChips exports as plain text. */
+export const ServiceChips = withExportText(ServiceChipsImpl, (p) =>
+  [...p.services.map((c) => SERVICE_BY_CODE[c]?.trackerCode ?? c), ...(p.legacy ?? [])].join(", "),
+);

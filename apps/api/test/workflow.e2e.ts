@@ -1,9 +1,9 @@
 // End-to-end SOP journey against a real database, through the services (no
-// HTTP/Clerk): client submits → MMR → estimate → approval → assignment →
-// production → review → audit/release → delivered → follow-up → paid → closed.
+// HTTP/Clerk): client submits → MMR → estimate → assignment → production →
+// review → audit/release → send to client → follow-up → paid → closed.
 // Creates throwaway synthetic users/org/case and deletes them afterwards.
 //
-//   DISABLE_SCHEDULER=true node --require ts-node/register/transpile-only test/workflow.e2e.ts
+//   pnpm run test:e2e   (works in any shell — the scheduler is disabled below)
 import "reflect-metadata";
 import assert from "node:assert/strict";
 import { randomUUID } from "crypto";
@@ -20,6 +20,9 @@ import { CasesService } from "../src/modules/cases/cases.service";
 import { IndexingService } from "../src/modules/indexing/indexing.service";
 import type { AuthUser } from "../src/common/auth/auth-user";
 import type { DeliverableContent } from "../src/modules/deliverables/content";
+
+// The hourly follow-up sweep is read at module init, so this is early enough.
+process.env.DISABLE_SCHEDULER = "true";
 
 const tag = `e2e-${Date.now()}`;
 const step = (msg: string) => console.log(`✓ ${msg}`);
@@ -147,7 +150,6 @@ async function main() {
     assert.ok(wb.bytes.length > 3000);
     step("indexing: validation, coverage, Phase I/III/IV summary, 4-sheet workbook");
 
-    await assert.rejects(() => workflow.approve(as(client), c.id, "127.0.0.1"));
     await workflow.saveEstimate(as(admin), c.id, {
       focusPages: 2,
       nonFocusPages: 0,
@@ -156,12 +158,8 @@ async function main() {
       issuesToReview: 1,
       analysisMinutes: 60,
     });
-    c = await workflow.sendEstimate(as(admin), c.id);
-    assert.equal(c.status, "AWAITING_APPROVAL");
-    c = await workflow.approve(as(client), c.id, "127.0.0.1");
-    assert.equal(c.status, "APPROVED_ASSIGNED");
-    assert.ok(c.approvedAt);
-    step("estimate → approval recorded (control point)");
+    assert.equal(c.status, "RECORDS_RECEIVED");
+    step("estimate saved (internal pricing; no client approval step)");
 
     // 3. Assignment enforces separation of duties.
     const lineId = c.lines[0].id;
@@ -251,9 +249,22 @@ async function main() {
     );
     await workflow.audit_(as(auditor), lineId, { decision: "RELEASE", readThrough: true });
     c = await cases.findOne(as(admin), c.id);
+    assert.equal(c.status, "FINAL_AUDIT");
+    // Released but not sent: the client can't see it yet.
+    await assert.rejects(() =>
+      deliverables.workspace(as(client), lineId).then((w) => {
+        if (!w.deliverable) throw new Error("hidden");
+      }),
+    );
+    step("QA passes → released → waits for Send to client");
+
+    await workflow.sendToClient(as(admin), c.id);
+    c = await cases.findOne(as(admin), c.id);
     assert.equal(c.status, "DELIVERED");
-    assert.ok(c.deliveredAt);
-    step("QA passes → released → case DELIVERED (email D)");
+    assert.ok(c.deliveredAt && c.sentToClientAt);
+    const seen = await deliverables.workspace(as(client), lineId);
+    assert.ok(seen.deliverable, "client sees the sent deliverable");
+    step("Send to client → DELIVERED (email D), visible to the client");
 
     // 7. Client downloads are locked until paid; staff can preview.
     await assert.rejects(() => deliverables.export(as(client), lineId, "XLSX"), /invoice/);

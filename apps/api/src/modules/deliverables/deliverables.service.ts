@@ -25,12 +25,20 @@ import {
 } from "./content";
 import { buildTemplate, type TemplateContext } from "./templates";
 import { runQa, type QaCheck } from "./qa";
-import { renderHtml } from "./exporters/html";
+import { renderHtml, runningHeaderTemplate } from "./exporters/html";
 import { renderDocx } from "./exporters/docx";
 import { renderXlsx } from "./exporters/xlsx";
-import { buildExhibits, buildMmr, htmlToPdf, linkedPdf } from "./exporters/pdf";
-import { fileBaseName, type CaseHeader } from "./exporters/render-model";
+import { buildExhibits, buildMmr, framePages, htmlToPdf, linkedPdf } from "./exporters/pdf";
+import { FRAMED, fileBaseName, type CaseHeader } from "./exporters/render-model";
 import { PREFILL_SERVICES, prefillFromIndex } from "./prefill";
+import { ageOn, salutation } from "./narrative";
+
+export interface MmrContents {
+  generatedAt: string | null;
+  pageCount: number;
+  documents: { fileName: string; start: number; end: number }[];
+  skipped: string[];
+}
 
 export type ExportFormat = "XLSX" | "DOCX" | "PDF" | "PDF_LINKED";
 
@@ -117,9 +125,18 @@ export class DeliverablesService {
     });
   }
 
-  async latestReleased(lineId: string) {
+  /**
+   * What the client may see: versions released up to the case's last "Send to
+   * client". Nothing before the first send.
+   */
+  clientVisible(c: Pick<Case, "sentToClientAt">) {
+    return { releasedAt: { lte: c.sentToClientAt ?? new Date(0) } };
+  }
+
+  /** The client's view of a line: its latest version sent to them. */
+  async latestReleased(line: LineWithCase) {
     return this.prisma.deliverable.findFirst({
-      where: { orderLineId: lineId, releasedAt: { not: null } },
+      where: { orderLineId: line.id, ...this.clientVisible(line.case) },
       orderBy: { version: "desc" },
     });
   }
@@ -164,7 +181,7 @@ export class DeliverablesService {
     const isClient = user.role === Role.CLIENT;
     const editable = !isClient && this.canEdit(user, line);
     const deliverable = isClient
-      ? await this.latestReleased(line.id)
+      ? await this.latestReleased(line)
       : editable
         ? await this.ensureWorkingVersion(line)
         : await this.latest(line.id);
@@ -196,7 +213,7 @@ export class DeliverablesService {
         },
       }),
       this.prisma.deliverable.findMany({
-        where: { orderLineId: line.id, ...(isClient ? { releasedAt: { not: null } } : {}) },
+        where: { orderLineId: line.id, ...(isClient ? this.clientVisible(line.case) : {}) },
         orderBy: { version: "desc" },
         select: { id: true, version: true, releasedAt: true, updatedAt: true },
       }),
@@ -332,6 +349,11 @@ export class DeliverablesService {
       eventLabel: CASE_TYPE_LABEL[line.case.caseType] ?? "Injury",
       chronologyFocus: options.chronologyFocus,
       coderName: (id) => (id ? (names.get(id) ?? "") : ""),
+      patient: {
+        name: line.case.patientName?.trim() || line.case.matterName,
+        sex: line.case.patientSex ?? null,
+        dob: line.case.patientDob ? line.case.patientDob.toISOString() : null,
+      },
     });
     const res = await this.prisma.deliverable.updateMany({
       where: { id: working.id, releasedAt: null, updatedAt: working.updatedAt },
@@ -347,13 +369,44 @@ export class DeliverablesService {
     return { added: result.added, skippedPrior: result.skippedPrior };
   }
 
-  /** Patient name, DOB, DOI and case type for the chronology page header. */
+  /**
+   * Deliverable printed to PDF. With `mmrPages` it ends in the placeholder
+   * pages the hyperlinked PDF fills. Narrative Summary repeats its name/DOB
+   * header on every page and gets the reference's page frame.
+   */
+  private async deliverablePdf(content: DeliverableContent, c: Case, mmrPages?: number) {
+    const header = this.caseHeader(c);
+    const headerTemplate = runningHeaderTemplate(content, header);
+    const html = renderHtml(content, {
+      header,
+      linked: mmrPages !== undefined,
+      mmrPages,
+      runningHeader: !!headerTemplate,
+    });
+    const pdf = await htmlToPdf(html, { headerTemplate });
+    return FRAMED.has(content.service) ? framePages(pdf) : pdf;
+  }
+
+  /** Patient name, DOB, DOI and case type for page headers and the demand letter. */
   caseHeader(c: Case): CaseHeader {
+    const patient = c.patientName?.trim() || c.matterName;
     return {
-      patient: c.patientName?.trim() || c.matterName,
+      patient,
       dob: c.patientDob ? formatUsDate(c.patientDob) : null,
       doi: c.dateOfInjury ? formatUsDate(c.dateOfInjury) : null,
       event: CASE_TYPE_LABEL[c.caseType] ?? "Injury",
+      sex: c.patientSex ?? null,
+      salutation: salutation({
+        patientName: patient,
+        patientSex: c.patientSex ?? null,
+        patientDob: null,
+        dateOfInjury: null,
+        eventLabel: "",
+      }),
+      ageAtInjury:
+        c.patientDob && c.dateOfInjury
+          ? ageOn(c.patientDob.toISOString(), c.dateOfInjury.toISOString())
+          : null,
     };
   }
 
@@ -361,7 +414,7 @@ export class DeliverablesService {
   async preview(user: AuthUser, lineId: string) {
     const line = await this.lineFor(user, lineId);
     const deliverable =
-      user.role === Role.CLIENT ? await this.latestReleased(line.id) : await this.latest(line.id);
+      user.role === Role.CLIENT ? await this.latestReleased(line) : await this.latest(line.id);
     if (!deliverable) throw new NotFoundException("There is nothing to preview yet.");
     return renderHtml(this.parse(deliverable.content), { header: this.caseHeader(line.case) });
   }
@@ -382,7 +435,7 @@ export class DeliverablesService {
     const line = await this.lineFor(user, lineId);
     if (user.role === Role.BILLING) throw new ForbiddenException();
     const deliverable =
-      user.role === Role.CLIENT ? await this.latestReleased(line.id) : await this.latest(line.id);
+      user.role === Role.CLIENT ? await this.latestReleased(line) : await this.latest(line.id);
     if (!deliverable) throw new BadRequestException("There is nothing to comment on yet.");
     const comment = await this.prisma.deliverableComment.create({
       data: {
@@ -442,7 +495,6 @@ export class DeliverablesService {
       patientSex: c.patientSex,
       dateOfInjury: c.dateOfInjury ? c.dateOfInjury.toISOString() : null,
       mmrPageCount: c.mmrPageCount,
-      approvedAt: c.approvedAt,
       reviewerPassed: lastReview?.decision === "PASS",
       billingTotalCents: line.service === "DL" ? await this.billingTotal(c.id) : null,
       requiresPdfRefs: line.service !== "MMR" && line.service !== "DS",
@@ -476,7 +528,8 @@ export class DeliverablesService {
     if (line.service === "MMR") {
       if (!line.case.mmrStorageKey)
         throw new BadRequestException("The merged records haven't been generated yet.");
-      if (isClient && line.status !== "RELEASED") throw new NotFoundException("Not released yet.");
+      if (isClient && (line.status !== "RELEASED" || !line.case.sentToClientAt))
+        throw new NotFoundException("Not released yet.");
       const bytes = await this.storage.download(line.case.mmrStorageKey);
       void this.audit.log(user, {
         action: "deliverable.download",
@@ -485,7 +538,7 @@ export class DeliverablesService {
       });
       return {
         bytes,
-        fileName: `Merged Medical Records - ${line.case.patientName ?? line.case.caseNumber}.pdf`,
+        fileName: `${fileBaseName(line.case.caseNumber, "Merged Medical Records")}.pdf`,
         mime: MIME.PDF,
       };
     }
@@ -494,7 +547,7 @@ export class DeliverablesService {
       where: {
         orderLineId: line.id,
         ...(version ? { version } : {}),
-        ...(isClient ? { releasedAt: { not: null } } : {}),
+        ...(isClient ? this.clientVisible(line.case) : {}),
       },
       orderBy: { version: "desc" },
     });
@@ -502,7 +555,7 @@ export class DeliverablesService {
     const content = this.parse(deliverable.content);
     const draft = !deliverable.releasedAt;
     const base =
-      fileBaseName(content, SERVICE_NAME[line.service]) +
+      fileBaseName(line.case.caseNumber, SERVICE_NAME[line.service]) +
       (draft ? ` (draft v${deliverable.version})` : "");
 
     let bytes: Buffer;
@@ -518,14 +571,13 @@ export class DeliverablesService {
       if (!line.case.mmrStorageKey)
         throw new BadRequestException("Generate the merged records to create a linked PDF.");
       const mmr = await this.storage.download(line.case.mmrStorageKey);
-      const html = renderHtml(content, {
-        header: this.caseHeader(line.case),
-        linked: true,
-        mmrPages: line.case.mmrPageCount,
-      });
-      bytes = await linkedPdf(await htmlToPdf(html), mmr, line.case.mmrPageCount);
+      bytes = await linkedPdf(
+        await this.deliverablePdf(content, line.case, line.case.mmrPageCount),
+        mmr,
+        line.case.mmrPageCount,
+      );
     } else {
-      bytes = await htmlToPdf(renderHtml(content, { header: this.caseHeader(line.case) }));
+      bytes = await this.deliverablePdf(content, line.case);
     }
     void this.audit.log(user, {
       action: "deliverable.download",
@@ -578,6 +630,9 @@ export class DeliverablesService {
         (c.assignedReviewerId === user.id ||
           c.lines.some((l) => [l.producerId, l.reviewerId, l.auditorId].includes(user.id))));
     if (!ok) throw new NotFoundException("Case not found.");
+    // The merged records are a deliverable: the client sees them once sent.
+    if (user.role === Role.CLIENT && !c.sentToClientAt)
+      throw new NotFoundException("The merged records haven't been sent yet.");
     return c;
   }
 
@@ -603,11 +658,25 @@ export class DeliverablesService {
         "None of the uploaded files could be merged (PDF, PNG or JPG only).",
       );
     const key = `${caseId}/mmr-${randomUUID()}.pdf`;
+    const generatedAt = new Date();
     await this.storage.upload(key, mmr.bytes, "application/pdf");
+    // Contents beside the PDF (which document is on which pages), so the
+    // case page can list them without re-reading every upload.
+    const contents: MmrContents = {
+      generatedAt: generatedAt.toISOString(),
+      pageCount: mmr.pageCount,
+      documents: mmr.bookmarks,
+      skipped: mmr.skipped,
+    };
+    await this.storage.upload(
+      `${key}.contents.json`,
+      Buffer.from(JSON.stringify(contents)),
+      "application/json",
+    );
     await this.prisma.$transaction([
       this.prisma.case.update({
         where: { id: c.id },
-        data: { mmrStorageKey: key, mmrPageCount: mmr.pageCount, mmrGeneratedAt: new Date() },
+        data: { mmrStorageKey: key, mmrPageCount: mmr.pageCount, mmrGeneratedAt: generatedAt },
       }),
       this.prisma.caseEvent.create({
         data: {
@@ -626,6 +695,25 @@ export class DeliverablesService {
     return { pageCount: mmr.pageCount, skipped: mmr.skipped, bookmarks: mmr.bookmarks };
   }
 
+  /** Which uploaded document sits on which MMR pages (empty for MMRs built before contents were kept). */
+  async mmrContents(user: AuthUser, caseId: string): Promise<MmrContents> {
+    const c = await this.caseForRecords(user, caseId);
+    if (!c.mmrStorageKey)
+      throw new NotFoundException("The merged records haven't been generated yet.");
+    const fallback: MmrContents = {
+      generatedAt: c.mmrGeneratedAt?.toISOString() ?? null,
+      pageCount: c.mmrPageCount,
+      documents: [],
+      skipped: [],
+    };
+    try {
+      const raw = await this.storage.download(`${c.mmrStorageKey}.contents.json`);
+      return { ...fallback, ...(JSON.parse(raw.toString("utf8")) as Partial<MmrContents>) };
+    } catch {
+      return fallback;
+    }
+  }
+
   async mmrFile(user: AuthUser, caseId: string) {
     const c = await this.caseForRecords(user, caseId);
     if (!c.mmrStorageKey)
@@ -633,7 +721,7 @@ export class DeliverablesService {
     void this.audit.log(user, { action: "mmr.view", caseId: c.id });
     return {
       bytes: await this.storage.download(c.mmrStorageKey),
-      fileName: `Merged Medical Records - ${c.caseNumber}.pdf`,
+      fileName: `${fileBaseName(c.caseNumber, "Merged Medical Records")}.pdf`,
     };
   }
 }

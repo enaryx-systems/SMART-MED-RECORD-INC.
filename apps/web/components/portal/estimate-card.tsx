@@ -2,69 +2,20 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BadgeCheck, Calculator, Send, XCircle } from "lucide-react";
+import { Calculator } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
-import {
-  approveEstimate,
-  declineEstimate,
-  fetchSettings,
-  saveEstimate,
-  sendEstimate,
-} from "@/lib/api/workflow";
+import { fetchSettings, saveEstimate } from "@/lib/api/workflow";
 import type { PortalSettings } from "@/lib/types/deliverable";
 import { fetchCaseIndex } from "@/lib/api/indexing";
 import type { Case } from "@/lib/types/portal";
 import { formatCents, usDate } from "@/lib/types/deliverable";
 import { SERVICE_BY_CODE } from "@/lib/data/service-catalog";
 import { Button } from "@/components/portal/button";
+import { DataTable } from "@/components/portal/data-table";
 
-const card =
-  "rounded-2xl border-[1.5px] border-pine/30 bg-white p-6 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]";
+const card = "portal-card portal-card-pad";
 
-const NUM =
-  "w-full rounded-lg border-2 border-pine/20 bg-white px-3 py-2 text-sm outline-none focus:border-emerald";
-
-function Summary({ data }: { data: Case }) {
-  const r = data.estimate?.result;
-  if (!r) return null;
-  return (
-    <div className="grid gap-3 sm:grid-cols-4">
-      {[
-        ["Total pages", String(r.totalPages)],
-        ["Estimated hours", `${r.hoursLow} – ${r.hoursHigh}`],
-        ["Price", formatCents(data.estimatePriceCents)],
-        ["Expected delivery", usDate(data.dueAt)],
-      ].map(([k, v]) => (
-        <div key={k} className="rounded-xl bg-mint/40 px-4 py-3">
-          <div className="text-[11px] font-bold uppercase tracking-wide text-emerald">{k}</div>
-          <div className="mt-1 text-lg font-semibold text-pine">{v}</div>
-        </div>
-      ))}
-      <div className="sm:col-span-4">
-        <table className="w-full text-xs">
-          <tbody>
-            {(data.lines ?? []).map((l) => (
-              <tr key={l.id} className="border-b border-mint/60 last:border-0">
-                <td className="py-1.5 font-semibold text-ink">{SERVICE_BY_CODE[l.service].name}</td>
-                <td className="py-1.5 text-ink/70">
-                  {l.estHoursLow != null
-                    ? `${Number(l.estHoursLow)}–${Number(l.estHoursHigh)} h`
-                    : ""}
-                </td>
-                <td className="py-1.5 text-right text-ink/70">{formatCents(l.priceCents)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p className="mt-2 text-[11px] text-ink/50">
-          Focus pages {data.estimate!.inputs.focusPages} · non-focus{" "}
-          {data.estimate!.inputs.nonFocusPages} · handwritten {r.handwrittenPct}% · poor image
-          quality {r.poorQualityPct}%
-        </p>
-      </div>
-    </div>
-  );
-}
+const NUM = "portal-input";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const safeDiv = (a: number, b: number) => (b > 0 ? a / b : 0);
@@ -181,16 +132,18 @@ export function EstimateBuilder({ data }: { data: Case }) {
     },
     onError,
   });
-  const send = useMutation({
-    mutationFn: () => sendEstimate(data.id),
-    onSuccess: invalidate,
-    onError,
-  });
-
-  const editable = data.status === "RECORDS_RECEIVED" || data.status === "AWAITING_APPROVAL";
+  // Internal pricing (no client approval step): editable until delivery.
+  const editable = [
+    "RECORDS_RECEIVED",
+    "AWAITING_APPROVAL",
+    "APPROVED_ASSIGNED",
+    "IN_PROCESSING",
+    "UNDER_REVIEW",
+    "FINAL_AUDIT",
+  ].includes(data.status);
   const num = (k: keyof typeof form, label: string, hint?: string) => (
     <label className="block">
-      <span className="mb-1 block text-xs font-semibold text-ink/70">{label}</span>
+      <span className="portal-field-label">{label}</span>
       <input
         type="number"
         min={0}
@@ -199,29 +152,25 @@ export function EstimateBuilder({ data }: { data: Case }) {
         onChange={(e) => setForm((f) => ({ ...f, [k]: Number(e.target.value) || 0 }))}
         className={NUM}
       />
-      {hint && <span className="mt-0.5 block text-[10px] text-ink/50">{hint}</span>}
+      {hint && <span className="mt-0.5 block text-2xs text-ink/50">{hint}</span>}
     </label>
   );
 
   return (
     <div className={card}>
       <div className="mb-4 flex items-center gap-2">
-        <Calculator size={18} className="text-emerald" />
-        <h3 className="text-lg font-semibold text-pine">Estimate calculator</h3>
+        <Calculator size={18} />
+        <h3 className="portal-section-title text-pine">Estimate calculator</h3>
         {editable && index && index.entries.length > 0 && (
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
+            className="ml-2"
             onClick={fillFromIndex}
-            className="ml-2 rounded-lg border border-pine/25 px-2.5 py-1 text-xs font-semibold text-pine hover:bg-mint"
             title="Focus, non-focus, handwritten and image-quality pages from the Indexing table"
           >
             Fill from index ({index.summary.totalPages} pages)
-          </button>
-        )}
-        {data.estimateSentAt && (
-          <span className="ml-auto rounded-full bg-gold/15 px-2.5 py-1 text-[11px] font-semibold text-gold">
-            Sent {new Date(data.estimateSentAt).toLocaleDateString()}
-          </span>
+          </Button>
         )}
       </div>
       <div className="grid gap-3 sm:grid-cols-4">
@@ -242,14 +191,14 @@ export function EstimateBuilder({ data }: { data: Case }) {
             ? `0 = default (${formatCents(defaultRate * 100)}/h)`
             : "0 = default rate",
         )}
-        <div className="flex items-end text-[11px] text-ink/50">
+        <div className="flex items-end text-xs text-ink/50">
           {data.mmrPageCount
             ? `Merged records: ${data.mmrPageCount} pages`
             : "Generate the merged records to auto-fill pages."}
         </div>
       </div>
       <label className="mt-3 block">
-        <span className="mb-1 block text-xs font-semibold text-ink/70">Comments</span>
+        <span className="portal-field-label">Comments</span>
         <textarea
           rows={2}
           value={form.comments}
@@ -262,21 +211,17 @@ export function EstimateBuilder({ data }: { data: Case }) {
       {preview && (
         <div className="mt-5 border-t border-mint pt-5">
           <div className="mb-3 flex items-center gap-2">
-            <h4 className="text-xs font-bold uppercase tracking-wide text-emerald">
-              Live estimate
-            </h4>
+            <h4 className="portal-label text-emerald">Live estimate</h4>
             {savedMatches ? (
-              <span className="rounded-full bg-emerald/15 px-2 py-0.5 text-[11px] font-semibold text-emerald">
+              <span className="rounded-full bg-emerald/15 px-2 py-0.5 text-xs font-semibold text-emerald">
                 Saved
               </span>
             ) : (
-              <span className="rounded-full bg-gold/15 px-2 py-0.5 text-[11px] font-semibold text-gold">
+              <span className="rounded-full bg-gold/15 px-2 py-0.5 text-xs font-semibold text-gold">
                 Not saved yet — click Save estimate
               </span>
             )}
-            {rushPct > 0 && (
-              <span className="text-[11px] text-ink/60">includes {rushPct}% rush</span>
-            )}
+            {rushPct > 0 && <span className="text-xs text-ink/60">includes {rushPct}% rush</span>}
           </div>
           <div className="grid gap-3 sm:grid-cols-4">
             {[
@@ -289,34 +234,46 @@ export function EstimateBuilder({ data }: { data: Case }) {
               ],
             ].map(([k, v]) => (
               <div key={k} className="rounded-xl bg-mint/40 px-4 py-3">
-                <div className="text-[11px] font-bold uppercase tracking-wide text-emerald">
-                  {k}
-                </div>
+                <div className="text-xs font-bold uppercase tracking-wide text-emerald">{k}</div>
                 <div className="mt-1 text-lg font-semibold text-pine">{v}</div>
               </div>
             ))}
           </div>
           {lineCount > 0 ? (
-            <table className="mt-3 w-full text-xs">
-              <tbody>
-                {(data.lines ?? []).map((l) => (
-                  <tr key={l.id} className="border-b border-mint/60 last:border-0">
-                    <td className="py-1.5 font-semibold text-ink">
-                      {SERVICE_BY_CODE[l.service].name}
-                    </td>
-                    <td className="py-1.5 text-ink/70">
-                      {round2(preview.hoursLow / lineCount)}–{round2(preview.hoursHigh / lineCount)}{" "}
-                      h
-                    </td>
-                    <td className="py-1.5 text-right text-ink/70">
-                      {formatCents(Math.round(preview.priceCents / lineCount))}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="mt-3">
+              <DataTable
+                embedded
+                exportable={false}
+                columns={[
+                  {
+                    key: "service",
+                    header: "Service",
+                    value: (l) => SERVICE_BY_CODE[l.service].name,
+                    render: (l) => (
+                      <span className="font-semibold text-ink">
+                        {SERVICE_BY_CODE[l.service].name}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "hours",
+                    header: "Hours",
+                    render: () =>
+                      `${round2(preview.hoursLow / lineCount)}–${round2(preview.hoursHigh / lineCount)} h`,
+                  },
+                  {
+                    key: "price",
+                    header: "Price",
+                    align: "right",
+                    render: () => formatCents(Math.round(preview.priceCents / lineCount)),
+                  },
+                ]}
+                rows={data.lines ?? []}
+                rowKey={(l) => l.id}
+              />
+            </div>
           ) : (
-            <p className="mt-3 text-[11px] text-ink/50">
+            <p className="mt-3 text-xs text-ink/50">
               This case has no catalog services, so it&rsquo;s priced as a whole.
             </p>
           )}
@@ -334,97 +291,8 @@ export function EstimateBuilder({ data }: { data: Case }) {
           >
             {save.isPending ? "Calculating…" : "Save estimate"}
           </Button>
-          {data.status === "RECORDS_RECEIVED" && (
-            <Button
-              size="md"
-              onClick={() => send.mutate()}
-              disabled={!data.estimate || send.isPending}
-            >
-              <Send size={14} /> {send.isPending ? "Sending…" : "Send for client approval"}
-            </Button>
-          )}
         </div>
       )}
-    </div>
-  );
-}
-
-/** Client (or coordinator on their behalf): approve or decline — SOP control point. */
-export function EstimateApproval({ data, onBehalf = false }: { data: Case; onBehalf?: boolean }) {
-  const queryClient = useQueryClient();
-  const [error, setError] = useState("");
-  const invalidate = () => {
-    queryClient.invalidateQueries({ queryKey: ["case", data.id] });
-    queryClient.invalidateQueries({ queryKey: ["case-events", data.id] });
-    queryClient.invalidateQueries({ queryKey: ["cases"] });
-  };
-  const onError = (err: unknown) =>
-    setError(err instanceof ApiError ? err.message : "Something went wrong.");
-  const approve = useMutation({
-    mutationFn: () => approveEstimate(data.id),
-    onSuccess: invalidate,
-    onError,
-  });
-  const decline = useMutation({
-    mutationFn: (reason: string) => declineEstimate(data.id, reason),
-    onSuccess: invalidate,
-    onError,
-  });
-
-  if (data.status !== "AWAITING_APPROVAL") {
-    if (!data.approvedAt || !data.estimate) return null;
-    return (
-      <div className={`${card} flex items-center gap-3`}>
-        <BadgeCheck className="text-emerald" />
-        <p className="text-sm text-ink">
-          Estimate approved on {new Date(data.approvedAt).toLocaleString()} —{" "}
-          {formatCents(data.estimatePriceCents)} for {data.estimate.result.hoursLow}–
-          {data.estimate.result.hoursHigh} hours.
-        </p>
-      </div>
-    );
-  }
-
-  return (
-    <div className={`${card} border-gold/60 ring-4 ring-gold/10`}>
-      <h3 className="mb-1 text-lg font-semibold text-pine">
-        {onBehalf ? "Awaiting the client's approval" : "Your approval is needed"}
-      </h3>
-      <p className="mb-5 text-sm text-ink/70">
-        Review the pages, hours, price and expected delivery date. Work starts only after approval
-        is recorded.
-      </p>
-      <Summary data={data} />
-      {error && <p className="mt-3 text-xs text-red-600">{error}</p>}
-      <div className="mt-5 flex flex-wrap justify-end gap-2">
-        {!onBehalf && (
-          <Button
-            variant="secondary"
-            size="md"
-            disabled={decline.isPending}
-            onClick={() => {
-              const reason = window.prompt("Why are you declining this estimate?");
-              if (reason && reason.trim().length >= 3) decline.mutate(reason.trim());
-            }}
-          >
-            <XCircle size={14} /> Decline
-          </Button>
-        )}
-        <Button
-          size="md"
-          disabled={approve.isPending}
-          onClick={() => {
-            if (
-              !onBehalf ||
-              window.confirm("Record approval on the client's behalf? This is logged.")
-            )
-              approve.mutate();
-          }}
-        >
-          <BadgeCheck size={14} />{" "}
-          {onBehalf ? "Approve on client's behalf" : "Approve & start work"}
-        </Button>
-      </div>
     </div>
   );
 }

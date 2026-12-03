@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Download, FileSpreadsheet, FileText } from "lucide-react";
-import { Button } from "@/components/portal/button";
+import { Button, MenuItem } from "@/components/portal/button";
 
 export type DownloadFormat = "csv" | "excel" | "pdf";
 
@@ -57,18 +57,17 @@ export function DownloadMenu({
       {open && (
         <div className="absolute left-0 top-[calc(100%+6px)] z-dropdown w-44 overflow-hidden rounded-xl border-[1.5px] border-pine/30 bg-white p-1 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]">
           {FORMAT_OPTIONS.map(({ value, label: optLabel, icon: Icon }) => (
-            <button
+            <MenuItem
+              className="w-full"
               key={value}
-              type="button"
               onClick={() => {
                 setOpen(false);
                 onSelect(value);
               }}
-              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-ink/80 transition-colors duration-fast hover:bg-mint/60"
             >
               <Icon size={15} />
               {optLabel}
-            </button>
+            </MenuItem>
           ))}
         </div>
       )}

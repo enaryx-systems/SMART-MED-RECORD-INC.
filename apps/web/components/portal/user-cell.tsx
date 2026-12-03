@@ -1,19 +1,12 @@
 import { initials } from "@/lib/utils/initials";
 import { ROLE_COLOR, type Role } from "@/lib/types/portal";
+import { withExportText } from "@/lib/utils/export-text";
 
-export function UserCell({
-  name,
-  subtitle,
-  role,
-}: {
-  name: string;
-  subtitle?: string;
-  role?: Role;
-}) {
+function UserCellImpl({ name, subtitle, role }: { name: string; subtitle?: string; role?: Role }) {
   return (
     <div className="flex items-center gap-2.5">
       <div
-        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white ${
+        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-2xs font-bold text-white ${
           role ? "" : "bg-gradient-to-br from-pine to-emerald"
         }`}
         style={role ? { backgroundColor: ROLE_COLOR[role] } : undefined}
@@ -27,3 +20,8 @@ export function UserCell({
     </div>
   );
 }
+
+/** Downloads: UserCell exports as plain text. */
+export const UserCell = withExportText(UserCellImpl, (p) =>
+  p.subtitle ? `${p.name} (${p.subtitle})` : p.name,
+);

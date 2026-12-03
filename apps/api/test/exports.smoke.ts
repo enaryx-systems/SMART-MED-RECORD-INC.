@@ -120,7 +120,6 @@ async function main() {
       patientSex: "M",
       dateOfInjury: "2025-06-16",
       mmrPageCount: 3,
-      approvedAt: new Date(),
       reviewerPassed: true,
       billingTotalCents: null,
       requiresPdfRefs: true,

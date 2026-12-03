@@ -20,6 +20,7 @@ import { PageHeader } from "@/components/portal/page-header";
 import { OrganizationFilter } from "@/components/portal/organization-filter";
 import { useAppSelector } from "@/redux/hooks";
 import { getColorForKey } from "@/lib/utils/entity-color";
+import { Card } from "@/components/portal/card";
 
 function formatAmount(cents: number) {
   return (cents / 100).toLocaleString(undefined, { style: "currency", currency: "USD" });
@@ -59,7 +60,7 @@ export default function AdminDashboardPage() {
     (stats?.counts.DRAFT ?? 0);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <PageHeader
         title="Admin dashboard"
         description="Every organization, every case, one view."
@@ -95,28 +96,18 @@ export default function AdminDashboardPage() {
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="rounded-2xl border-[1.5px] border-pine/30 bg-white p-6 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]">
-          <div className="flex items-start justify-between gap-3">
-            <div className="text-sm font-semibold text-ink/75">Outstanding</div>
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gold/10 text-gold">
-              <ReceiptText size={18} />
-            </span>
-          </div>
-          <div className="mt-3 text-3xl font-bold text-gold">
-            {formatAmount(invoiceSummary?.outstandingCents ?? 0)}
-          </div>
-        </div>
-        <div className="rounded-2xl border-[1.5px] border-pine/30 bg-white p-6 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]">
-          <div className="flex items-start justify-between gap-3">
-            <div className="text-sm font-semibold text-ink/75">Collected</div>
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald/10 text-emerald">
-              <Wallet size={18} />
-            </span>
-          </div>
-          <div className="mt-3 text-3xl font-bold text-emerald">
-            {formatAmount(invoiceSummary?.paidCents ?? 0)}
-          </div>
-        </div>
+        <StatCard
+          label="Outstanding"
+          value={formatAmount(invoiceSummary?.outstandingCents ?? 0)}
+          color="#B78A3D"
+          icon={ReceiptText}
+        />
+        <StatCard
+          label="Collected"
+          value={formatAmount(invoiceSummary?.paidCents ?? 0)}
+          color="#00856F"
+          icon={Wallet}
+        />
         <StatCard
           label="Pending invoices"
           value={invoiceSummary?.pendingCount ?? 0}
@@ -132,18 +123,16 @@ export default function AdminDashboardPage() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <div className="rounded-2xl border-[1.5px] border-pine/30 bg-white p-6 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]">
-          <h3 className="mb-6 text-lg font-bold text-pine">Cases by status</h3>
+        <Card title="Cases by status">
           <BarChart bars={statusSlices} />
-        </div>
-        <div className="rounded-2xl border-[1.5px] border-pine/30 bg-white p-6 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]">
-          <h3 className="mb-6 text-lg font-bold text-pine">Cases by organization</h3>
+        </Card>
+        <Card title="Cases by organization">
           {orgSlices.length > 0 ? (
             <DonutChart slices={orgSlices} />
           ) : (
             <p className="text-sm text-ink/50">No data yet.</p>
           )}
-        </div>
+        </Card>
       </div>
     </div>
   );

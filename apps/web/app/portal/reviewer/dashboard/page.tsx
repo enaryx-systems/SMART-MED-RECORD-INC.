@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/portal/page-header";
 import { OrganizationFilter } from "@/components/portal/organization-filter";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { useAppSelector } from "@/redux/hooks";
+import { Card } from "@/components/portal/card";
 
 export default function ReviewerDashboardPage() {
   const { user } = useCurrentUser();
@@ -28,7 +29,7 @@ export default function ReviewerDashboardPage() {
   const active = (c?.IN_PROCESSING ?? 0) + (c?.UNDER_REVIEW ?? 0) + (c?.ON_HOLD ?? 0);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <PageHeader
         title="My queue"
         description={`Welcome${user ? `, ${user.name.split(" ")[0]}` : ""}. Cases assigned to you.`}
@@ -48,10 +49,9 @@ export default function ReviewerDashboardPage() {
         <StatCard label="Delivered" value={c?.DELIVERED ?? 0} color="#8A6425" />
       </div>
 
-      <div className="rounded-2xl border-[1.5px] border-pine/30 bg-white p-6 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]">
-        <h3 className="mb-6 text-lg font-bold text-pine">Status distribution</h3>
+      <Card title="Status distribution">
         <DonutChart slices={slices} />
-      </div>
+      </Card>
     </div>
   );
 }

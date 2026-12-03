@@ -14,6 +14,7 @@ import {
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 import type { CaseType } from "@/lib/types/portal";
 import { Stepper } from "@/components/portal/stepper";
+import { Button } from "@/components/portal/button";
 import { PageHeader } from "@/components/portal/page-header";
 import { StepCaseDetails } from "./step-case-details";
 import { StepServiceDetails } from "./step-service-details";
@@ -295,41 +296,25 @@ function NewRecordWizard() {
         )}
       </div>
 
-      <div className="mt-8 flex justify-between border-t border-mint pt-6">
-        <button
-          type="button"
+      <div className="mt-6 flex items-center justify-between">
+        <Button
+          variant="secondary"
           onClick={goBack}
           disabled={step === 0}
-          className="rounded-xl border-2 border-pine/25 px-4 py-3 text-sm font-semibold text-ink/70 transition-colors duration-fast hover:bg-mint/40 disabled:opacity-0"
+          className={step === 0 ? "invisible" : ""}
         >
           Back
-        </button>
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={onSaveDraft}
-            disabled={savingDraft}
-            className="shrink-0 rounded-xl border-2 border-emerald px-4 py-3 text-sm font-semibold text-emerald transition-colors duration-fast hover:bg-mint/40 disabled:opacity-60"
-          >
+        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={onSaveDraft} disabled={savingDraft}>
             {savingDraft ? "Saving…" : "Save as Draft"}
-          </button>
+          </Button>
           {step < STEPS.length - 1 ? (
-            <button
-              type="button"
-              onClick={goNext}
-              className="rounded-xl border-2 border-pine bg-emerald px-6 py-3 text-sm font-semibold text-white transition-colors duration-fast hover:bg-pine"
-            >
-              Next
-            </button>
+            <Button onClick={goNext}>Next</Button>
           ) : (
-            <button
-              type="button"
-              onClick={onSubmit}
-              disabled={submitting}
-              className="rounded-xl border-2 border-pine bg-emerald px-6 py-3 text-sm font-semibold text-white transition-colors duration-fast hover:bg-pine disabled:opacity-60"
-            >
+            <Button onClick={onSubmit} disabled={submitting}>
               {submitting ? "Submitting…" : "Submit"}
-            </button>
+            </Button>
           )}
         </div>
       </div>

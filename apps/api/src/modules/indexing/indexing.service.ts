@@ -341,6 +341,6 @@ export class IndexingService {
       },
     });
     void this.audit.log(user, { action: "index.export", caseId });
-    return { bytes, fileName: `Indexing - ${c.patientName?.trim() || c.caseNumber}.xlsx` };
+    return { bytes, fileName: `${c.caseNumber} - Indexing.xlsx` };
   }
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Dropdown } from "@/components/ui/dropdown";
 
 // Website "Request a demo" form → creates a Lead in the portal (SOP step 1).
 // Self-contained on purpose: the marketing site never imports portal code
@@ -22,6 +23,8 @@ const VOLUMES = ["1-5", "6-20", "21-50", "50+"];
 export function ContactForm() {
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [error, setError] = useState("");
+  const [practiceArea, setPracticeArea] = useState("");
+  const [caseVolume, setCaseVolume] = useState("");
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -107,21 +110,27 @@ export function ContactForm() {
         </label>
         <label className="text-sm font-semibold text-pine">
           Practice area
-          <select name="practiceArea" className={FIELD} defaultValue="">
-            <option value="">Select…</option>
-            {PRACTICE_AREAS.map((p) => (
-              <option key={p}>{p}</option>
-            ))}
-          </select>
+          <Dropdown
+            name="practiceArea"
+            value={practiceArea}
+            onChange={setPracticeArea}
+            placeholder="Select…"
+            options={PRACTICE_AREAS.map((v) => ({ value: v, label: v }))}
+            className="mt-2"
+            triggerClassName="!h-auto !rounded-xl !border-2 !border-pine/25 !bg-ivory !p-3.5 !text-base !font-normal"
+          />
         </label>
         <label className="text-sm font-semibold text-pine">
           Monthly case volume
-          <select name="caseVolume" className={FIELD} defaultValue="">
-            <option value="">Select…</option>
-            {VOLUMES.map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </select>
+          <Dropdown
+            name="caseVolume"
+            value={caseVolume}
+            onChange={setCaseVolume}
+            placeholder="Select…"
+            options={VOLUMES.map((v) => ({ value: v, label: v }))}
+            className="mt-2"
+            triggerClassName="!h-auto !rounded-xl !border-2 !border-pine/25 !bg-ivory !p-3.5 !text-base !font-normal"
+          />
         </label>
       </div>
       <label className="mt-5 block text-sm font-semibold text-pine">

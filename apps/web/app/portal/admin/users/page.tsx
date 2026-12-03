@@ -6,7 +6,7 @@ import { Search, UploadCloud, UserPlus, X } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { deleteUser, fetchOrganizationOptions, fetchUsers, setUserStatus } from "@/lib/api/client";
 import { PageHeader } from "@/components/portal/page-header";
-import { Button } from "@/components/portal/button";
+import { Button, IconButton } from "@/components/portal/button";
 import { DataTable, type DataTableColumn } from "@/components/portal/data-table";
 import { RoleBadge } from "@/components/portal/role-badge";
 import { UserCell } from "@/components/portal/user-cell";
@@ -195,23 +195,18 @@ export default function AdminUsersPage() {
         }
       />
 
-      <div className="flex min-w-[260px] items-center gap-1 rounded-lg border-2 border-pine/25 bg-white pl-3 pr-1.5">
-        <Search size={16} className="shrink-0 text-ink/40" />
+      <div className="flex h-9 min-w-[260px] items-center gap-1 rounded-lg border border-pine/30 bg-white pl-3 pr-1 focus-within:border-emerald focus-within:ring-2 focus-within:ring-emerald/15">
+        <Search size={16} className="shrink-0" />
         <input
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
           placeholder="Search name or email…"
-          className="h-10 flex-1 bg-transparent px-2 text-sm text-ink outline-none placeholder:text-ink/40"
+          className="h-full min-w-0 flex-1 bg-transparent px-2 text-sm text-ink outline-none placeholder:text-ink/40"
         />
         {searchInput && (
-          <button
-            type="button"
-            onClick={() => setSearchInput("")}
-            className="shrink-0 rounded p-1 text-ink/40 transition-colors duration-fast hover:text-ink"
-            aria-label="Clear search"
-          >
+          <IconButton label="Clear search" className="shrink-0" onClick={() => setSearchInput("")}>
             <X size={14} />
-          </button>
+          </IconButton>
         )}
         <UserFilterPanel
           orgOptions={(orgOptions ?? []).map((o) => ({ value: o.id, label: o.name }))}
@@ -235,13 +230,9 @@ export default function AdminUsersPage() {
               onSelect={(format) => runExport(format, Array.from(selected.values()))}
             />
           </div>
-          <button
-            type="button"
-            onClick={() => setSelected(new Map())}
-            className="text-sm font-semibold text-ink/60 hover:text-ink"
-          >
+          <Button variant="ghost" size="md" onClick={() => setSelected(new Map())}>
             Deselect all
-          </button>
+          </Button>
         </div>
       )}
 

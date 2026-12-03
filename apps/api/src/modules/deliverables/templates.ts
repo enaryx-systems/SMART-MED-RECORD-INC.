@@ -40,6 +40,70 @@ export const MC_GUIDELINE = `*Verbatim summary: All the medical details have bee
 *Snapshot inclusion: If the provider name is not decipherable, then the snapshot of the signature is included. Snapshots of significant examinations and pictorial representation have been included for reference.
 *De-Duplication: Duplicate records and repetitive details have been excluded.`;
 
+/** The firm's demand-letter conclusion; [Policy Limit] / [Demand] / [Deadline] / [Statute] merge from the human inputs. */
+export const DL_CONCLUSION = `We recognize that your insured maintained only [Policy Limit] in available liability coverage to respond to this incident. In the spirit of compromise and in an effort to resolve this matter without the time and expense necessarily involved in formal litigation, I have been authorized by my client to demand settlement in the amount of [Demand] from this policy, if you tender this amount and the settlement check and Release are received in my office on or before [Deadline]. If this amount exceeds your insured's available policy limits, please consider this a policy limits demand. Acceptance of the policy limits is conditioned upon a receipt of a certified copy of the policy declarations page. Please be advised that if settlement cannot be accomplished in accordance with the terms as set forth, I have been instructed to file a lawsuit against your insured, and I feel confident that we will receive a verdict in excess of your insured's policy limits and will then be forced to commence unpleasant collection activities directly from your insured.
+
+This demand for settlement is subject to verification of no excess coverage and permission from the UM carrier to accept same.
+
+I trust that your reasonable evaluation of this file will lead to a settlement and you will not subject your insured to the litigation process. Copies of my client's relevant medical records and Bills Are Enclosed.
+
+This letter is intended for settlement purposes only and shall not be deemed admissible pursuant to § [Statute], Statutes.`;
+
+/**
+ * IME history block from the records (reference: IME - Tina Garrett) and the
+ * physician's Review of Systems. Multi-line values print as bullets.
+ */
+export const IME_BACKGROUND_SECTIONS = (): Section[] => [
+  {
+    id: "background",
+    kind: "fields",
+    title: "History from the records",
+    fields: [
+      field("currentSymptoms", "Current Symptoms", "", { multiline: true }),
+      field("occupational", "Occupational History"),
+      field("workStatus", "Current Work Status"),
+      field("injuries", "Injuries", "", { multiline: true }),
+      field("illnesses", "Illnesses", "", { multiline: true }),
+      field("operations", "Operations", "", { multiline: true }),
+      field("hospitalizations", "Hospitalizations", "", { multiline: true }),
+      field("allergies", "Allergies", "", { multiline: true }),
+      field("medications", "Medications", "", { multiline: true }),
+      field("socioeconomic", "Socioeconomic History"),
+      field("marital", "Marital/Family status and Dependents"),
+      field("education", "Education"),
+      field("military", "Military"),
+      field("family", "Family History", "", { multiline: true }),
+    ],
+  },
+  {
+    id: "ros",
+    kind: "fields",
+    title: "Review of Systems",
+    fields: [
+      "Constitutional",
+      "HENT",
+      "Respiratory",
+      "Cardiovascular",
+      "Gastrointestinal",
+      "Endocrine",
+      "Genitourinary",
+      "Musculoskeletal",
+      "Skin",
+      "Neurological",
+      "Hematological",
+      "Psychiatric/Behavioral",
+    ].map((label) => human(label.toLowerCase().replace(/[^a-z]+/g, ""), label)),
+  },
+];
+
+/** Narrative above the future-expense estimates (reference layout). */
+export const DL_FUTURE_SECTION = {
+  id: "futureText",
+  kind: "paragraphs" as const,
+  title: "FUTURE MEDICAL EXPENSES",
+  items: [],
+};
+
 const col = (
   key: string,
   header: string,
@@ -90,13 +154,6 @@ const banner = (textValue: string): Row => ({
 
 function eventName(ctx: TemplateContext) {
   return ctx.caseTypeLabel || "Injury";
-}
-
-function salutation(ctx: TemplateContext) {
-  const surname = ctx.patientName.trim().split(/\s+/).slice(-1)[0] ?? "";
-  if (ctx.patientSex === "M") return `Mr. ${surname}`;
-  if (ctx.patientSex === "F") return `Ms. ${surname}`;
-  return ctx.patientName;
 }
 
 /** The tabular extracts share one shape (Build Spec §8.9). */
@@ -181,7 +238,9 @@ export function buildTemplate(service: ServiceCode, ctx: TemplateContext): Deliv
     return {
       ...base,
       title,
-      sections: [table("table", undefined, tabular.columns, tabular.pdfRef, { serial: true })],
+      sections: [
+        table("table", undefined, tabular.columns, tabular.pdfRef, { serial: service !== "PL" }),
+      ],
     };
   }
 
@@ -194,7 +253,7 @@ export function buildTemplate(service: ServiceCode, ctx: TemplateContext): Deliv
           {
             id: "about",
             kind: "static",
-            text: "All received records merged into one PDF in the order they were received. Each page carries a sequential number in the lower-left corner; that number is the PDF REF every other deliverable cites. Generate it from the case's uploaded records.",
+            text: "All received records merged into one PDF in the order they were received, with a bookmark for each document. Each page carries a sequential number in the lower-right corner (001, 002 …); that number is the PDF REF every other deliverable cites. Generate it from the case's uploaded records.",
           },
         ],
       };
@@ -337,11 +396,20 @@ export function buildTemplate(service: ServiceCode, ctx: TemplateContext): Deliv
       return {
         ...base,
         title: "Narrative Summary",
+        // Reference layout: "Prior Medical Records" opens with the patient's
+        // history paragraph (no page cite), then one paragraph per prior
+        // visit; the post-injury banner heads the rest.
         sections: [
+          {
+            id: "history",
+            kind: "paragraphs",
+            title: "Prior Medical Records",
+            items: [],
+          },
           {
             id: "prior",
             kind: "paragraphs",
-            title: "Prior Medical Records",
+            title: "",
             items: [],
             requirePdfRef: true,
             refLabel: "PDF REF",
@@ -452,7 +520,7 @@ export function buildTemplate(service: ServiceCode, ctx: TemplateContext): Deliv
           {
             id: "intro",
             kind: "static",
-            text: `This office represents ${salutation(ctx)} concerning the injuries ${ctx.patientSex === "F" ? "she" : ctx.patientSex === "M" ? "he" : "they"} suffered due to a ${event.toLowerCase()} that occurred because of the negligence of your insured${doiLong ? ` on ${doiLong}` : ""}.
+            text: `This office represents ${ctx.patientName} concerning the injuries ${ctx.patientSex === "F" ? "she" : ctx.patientSex === "M" ? "he" : "they"} suffered due to a ${event.toLowerCase()} that occurred because of the negligence of your insured${doiLong ? ` on ${doiLong}` : ""}.
 
 As particularly set forth below, please accept our client's settlement demand in the amount of [Demand]. If this amount exceeds your insured's available policy limits, please consider this a policy limits demand. Acceptance of the policy limits is conditioned upon a receipt of a certified copy of the policy declarations page. Our client will be responsible for any and all liens that may attach to this settlement. This settlement offer shall remain open for [Open Days] days from the date of this letter, [Deadline].`,
           },
@@ -478,9 +546,10 @@ As particularly set forth below, please accept our client's settlement demand in
             [col("provider", "Provider", 40), col("amount", "Amount", 16, "money")],
             null,
           ),
+          { ...DL_FUTURE_SECTION, items: [] },
           table(
             "future",
-            "FUTURE MEDICAL EXPENSES",
+            "Future medical expense estimates",
             [
               col("item", "Item", 40, "text", true),
               col("low", "Low", 14, "money", true),
@@ -493,13 +562,7 @@ As particularly set forth below, please accept our client's settlement demand in
             id: "conclusion",
             kind: "static",
             title: "CONCLUSION",
-            text: `In an effort to resolve this matter, our client is willing to accept the policy limits of [Policy Limit] in full settlement of this claim, provided payment is made by [Deadline].
-
-This demand for settlement is subject to verification of no excess coverage and permission from the UM carrier to accept same.
-
-I trust that your reasonable evaluation of this file will lead to a settlement and you will not subject your insured to the litigation process. Copies of my client's relevant medical records and Bills Are Enclosed.
-
-This letter is intended for settlement purposes only and shall not be deemed admissible pursuant to § [Statute], Statutes.`,
+            text: DL_CONCLUSION,
           },
           table("exhibits", "TABLE OF EXHIBITS", [col("label", "Provider or document", 60)], null, {
             serial: true,
@@ -528,6 +591,7 @@ This letter is intended for settlement purposes only and shall not be deemed adm
           { id: "history", kind: "paragraphs", title: "History", items: [] },
           { id: "preInjury", kind: "list", title: "Pre-injury Records", items: [] },
           { id: "postInjury", kind: "list", title: "Post-injury Records", items: [] },
+          ...IME_BACKGROUND_SECTIONS(),
           {
             id: "review",
             kind: "paragraphs",
@@ -578,10 +642,10 @@ This letter is intended for settlement purposes only and shall not be deemed adm
             id: "caption",
             kind: "fields",
             fields: [
-              field("deponent", "Deponent", ""),
-              field("date", "Deposition date", ""),
+              field("deponent", "Deponent", ctx.patientName),
+              field("date", "Deposition date (MM/DD/YYYY)", ""),
               field("venue", "Venue", ""),
-              field("plaintiff", "Plaintiff", ""),
+              field("plaintiff", "Plaintiff", ctx.patientName),
               field("defendants", "Defendants", ctx.insuredName ?? ""),
               field("counselPlaintiff", "Counsel for the Plaintiff", ctx.attorneyName ?? ""),
               field("counselDefendants", "Counsel for the Defendants", ""),
@@ -598,6 +662,32 @@ This letter is intended for settlement purposes only and shall not be deemed adm
               col("subject", "Subject", 22),
             ],
             null,
+            {
+              // Reference layout: the examining attorney's banner, the
+              // sworn-in line, the summarised testimony, and the closing line.
+              rows: [
+                banner("Examination by ___"),
+                {
+                  id: newId("r"),
+                  cells: {
+                    pageLine: "",
+                    summary: `${ctx.patientName}, having been first duly sworn, testified as follows:`,
+                    subject: "",
+                  },
+                  pageRefs: [],
+                },
+                {
+                  id: newId("r"),
+                  cells: { pageLine: "", summary: "", subject: "" },
+                  pageRefs: [],
+                },
+                {
+                  id: newId("r"),
+                  cells: { pageLine: "", summary: "Deposition was concluded at ___.", subject: "" },
+                  pageRefs: [],
+                },
+              ],
+            },
           ),
         ],
       };

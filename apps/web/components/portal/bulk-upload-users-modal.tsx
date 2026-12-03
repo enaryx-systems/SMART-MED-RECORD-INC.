@@ -3,10 +3,12 @@
 import { useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, CheckCircle2, Download, FileSpreadsheet, UploadCloud, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, Download, FileSpreadsheet, UploadCloud } from "lucide-react";
 import { bulkCreateUsers } from "@/lib/api/client";
 import { Button } from "@/components/portal/button";
 import type { BulkCreateResult, BulkCreateUserRow } from "@/lib/types/portal";
+import { ModalFrame } from "@/components/portal/modal";
+import { downloadExcel } from "@/lib/utils/excel";
 
 const REQUIRED_COLUMNS = ["Name", "Email", "Role", "Organization"];
 const MAX_ROWS = 100;
@@ -15,16 +17,17 @@ function normalizeHeader(h: string) {
   return h.trim().toLowerCase();
 }
 
+// The template is read back by `parseFile` below (first sheet, header row =
+// row 1), so it has no title block — just the styled header and examples.
 function downloadTemplate() {
-  const worksheet = XLSX.utils.aoa_to_sheet([
-    REQUIRED_COLUMNS,
-    ["Jane Doe", "jane.doe@example.com", "Client", "Harborview Legal Group"],
-    ["Sam Reviewer", "sam.reviewer@smartmedrecords.com", "Reviewer", ""],
-  ]);
-  worksheet["!cols"] = [{ wch: 20 }, { wch: 28 }, { wch: 12 }, { wch: 26 }];
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, "Users");
-  XLSX.writeFile(workbook, "bulk-users-template.xlsx");
+  void downloadExcel("bulk-users-template.xlsx", {
+    name: "Users",
+    columns: REQUIRED_COLUMNS.map((h) => ({ header: h, width: 30 })),
+    rows: [
+      ["Jane Doe", "jane.doe@example.com", "Client", "Harborview Legal Group"],
+      ["Sam Reviewer", "sam.reviewer@smartmedrecords.com", "Reviewer", ""],
+    ],
+  });
 }
 
 function parseRows(buffer: ArrayBuffer): BulkCreateUserRow[] {
@@ -105,166 +108,148 @@ export function BulkUploadUsersModal({ open, onClose }: { open: boolean; onClose
   if (!open) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-modal-backdrop flex items-center justify-center bg-ink/40 px-4"
-      onClick={handleClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        className="z-modal w-full max-w-xl rounded-2xl border-[1.5px] border-pine/30 bg-white p-6 shadow-[0_24px_60px_rgba(0,69,58,0.25)]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h3 className="text-lg font-bold text-pine">Bulk Upload Users</h3>
-            <p className="mt-1 text-sm text-ink/60">
-              Upload a CSV or Excel file to add multiple users at once.
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button type="button" variant="secondary" onClick={downloadTemplate}>
-              <Download size={14} />
-              Download Template
-            </Button>
-            <button
-              type="button"
-              onClick={handleClose}
-              className="shrink-0 rounded-lg p-1.5 text-ink/40 transition-colors duration-fast hover:bg-mint/60 hover:text-ink"
-              aria-label="Close"
-            >
-              <X size={18} />
-            </button>
-          </div>
-        </div>
-
-        <div className="mt-5 rounded-xl border-[1.5px] border-dashed border-pine/25 bg-cream/50 p-4">
-          <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-            <FileSpreadsheet size={16} className="text-emerald" />
-            Required columns
-          </div>
-          <div className="mt-2.5 flex flex-wrap gap-2">
-            {REQUIRED_COLUMNS.map((c) => (
-              <span
-                key={c}
-                className="rounded-full border border-pine/25 bg-white px-3 py-1 text-xs font-semibold text-ink/70"
-              >
-                {c}
-              </span>
-            ))}
-          </div>
-          <p className="mt-2.5 text-xs text-ink/50">
-            Role must be one of: Client, Admin, Reviewer, Billing. Organization is only required for
-            Client users — it must match an existing organization&apos;s name exactly.
+    <ModalFrame onClose={handleClose} size="lg">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h3 className="portal-section-title text-pine">Bulk Upload Users</h3>
+          <p className="mt-1 text-sm text-ink/60">
+            Upload a CSV or Excel file to add multiple users at once.
           </p>
         </div>
+        <div className="flex items-center gap-2">
+          <Button type="button" variant="secondary" onClick={downloadTemplate}>
+            <Download size={14} />
+            Download Template
+          </Button>
+        </div>
+      </div>
 
-        {!result && (
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragOver(true);
-            }}
-            onDragLeave={() => setDragOver(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDragOver(false);
-              const file = e.dataTransfer.files?.[0];
+      <div className="mt-5 rounded-xl border-[1.5px] border-dashed border-pine/25 bg-cream/50 p-4">
+        <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+          <FileSpreadsheet size={16} />
+          Required columns
+        </div>
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          {REQUIRED_COLUMNS.map((c) => (
+            <span
+              key={c}
+              className="rounded-full border border-pine/25 bg-white px-3 py-1 text-xs font-semibold text-ink/70"
+            >
+              {c}
+            </span>
+          ))}
+        </div>
+        <p className="mt-2.5 text-xs text-ink/50">
+          Role must be one of: Client, Admin, Reviewer, Billing. Organization is only required for
+          Client users — it must match an existing organization&apos;s name exactly.
+        </p>
+      </div>
+
+      {!result && (
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragOver(true);
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragOver(false);
+            const file = e.dataTransfer.files?.[0];
+            if (file) void handleFile(file);
+          }}
+          onClick={() => inputRef.current?.click()}
+          className={`mt-4 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-8 text-center transition-colors duration-fast ${
+            dragOver ? "border-emerald bg-mint/30" : "border-pine/25 hover:bg-mint/20"
+          }`}
+        >
+          <input
+            ref={inputRef}
+            type="file"
+            accept=".csv,.xlsx,.xls"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
               if (file) void handleFile(file);
             }}
-            onClick={() => inputRef.current?.click()}
-            className={`mt-4 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-8 text-center transition-colors duration-fast ${
-              dragOver ? "border-emerald bg-mint/30" : "border-pine/25 hover:bg-mint/20"
-            }`}
-          >
-            <input
-              ref={inputRef}
-              type="file"
-              accept=".csv,.xlsx,.xls"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void handleFile(file);
-              }}
-            />
-            <UploadCloud size={28} className="text-ink/30" />
-            {fileName ? (
-              <span className="text-sm font-semibold text-pine">{fileName}</span>
-            ) : (
-              <>
-                <span className="text-sm font-semibold text-ink">
-                  Click to upload or drag &amp; drop
-                </span>
-                <span className="text-xs text-ink/50">
-                  CSV or Excel (.xlsx) · Max {MAX_ROWS} rows
-                </span>
-              </>
-            )}
-          </div>
-        )}
-
-        {parseError && <p className="mt-3 text-sm text-red-700">{parseError}</p>}
-
-        {!result && rows.length > 0 && (
-          <p className="mt-3 text-sm font-semibold text-emerald">
-            {rows.length} user{rows.length === 1 ? "" : "s"} ready to upload.
-          </p>
-        )}
-
-        {uploadMutation.isError && (
-          <p className="mt-3 text-sm text-red-700">
-            {uploadMutation.error instanceof Error
-              ? uploadMutation.error.message
-              : "Could not upload users."}
-          </p>
-        )}
-
-        {result && (
-          <div className="mt-4 space-y-3">
-            <div className="flex items-center gap-4 rounded-xl border-[1.5px] border-pine/20 bg-cream/60 p-3 text-sm">
-              <span className="flex items-center gap-1.5 font-semibold text-emerald">
-                <CheckCircle2 size={15} /> {result.created} created
-              </span>
-              {result.failed > 0 && (
-                <span className="flex items-center gap-1.5 font-semibold text-red-600">
-                  <AlertCircle size={15} /> {result.failed} failed
-                </span>
-              )}
-            </div>
-            {result.failed > 0 && (
-              <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-xl border border-red-100 bg-red-50 p-3">
-                {result.results
-                  .filter((r) => r.status === "failed")
-                  .map((r) => (
-                    <div key={r.row} className="text-xs text-red-700">
-                      Row {r.row} ({r.email || "no email"}): {r.error}
-                    </div>
-                  ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        <div className="mt-6 flex justify-end gap-2">
-          {result ? (
-            <Button onClick={handleClose}>Done</Button>
+          />
+          <UploadCloud size={28} />
+          {fileName ? (
+            <span className="text-sm font-semibold text-pine">{fileName}</span>
           ) : (
             <>
-              <Button type="button" variant="secondary" onClick={handleClose}>
-                Cancel
-              </Button>
-              <Button
-                onClick={() => uploadMutation.mutate()}
-                disabled={rows.length === 0 || uploadMutation.isPending}
-              >
-                {uploadMutation.isPending
-                  ? "Uploading…"
-                  : `Upload ${rows.length || ""} user${rows.length === 1 ? "" : "s"}`}
-              </Button>
+              <span className="text-sm font-semibold text-ink">
+                Click to upload or drag &amp; drop
+              </span>
+              <span className="text-xs text-ink/50">
+                CSV or Excel (.xlsx) · Max {MAX_ROWS} rows
+              </span>
             </>
           )}
         </div>
+      )}
+
+      {parseError && <p className="mt-3 text-sm text-red-700">{parseError}</p>}
+
+      {!result && rows.length > 0 && (
+        <p className="mt-3 text-sm font-semibold text-emerald">
+          {rows.length} user{rows.length === 1 ? "" : "s"} ready to upload.
+        </p>
+      )}
+
+      {uploadMutation.isError && (
+        <p className="mt-3 text-sm text-red-700">
+          {uploadMutation.error instanceof Error
+            ? uploadMutation.error.message
+            : "Could not upload users."}
+        </p>
+      )}
+
+      {result && (
+        <div className="mt-4 space-y-3">
+          <div className="flex items-center gap-4 rounded-xl border-[1.5px] border-pine/20 bg-cream/60 p-3 text-sm">
+            <span className="flex items-center gap-1.5 font-semibold text-emerald">
+              <CheckCircle2 size={15} /> {result.created} created
+            </span>
+            {result.failed > 0 && (
+              <span className="flex items-center gap-1.5 font-semibold text-red-600">
+                <AlertCircle size={15} /> {result.failed} failed
+              </span>
+            )}
+          </div>
+          {result.failed > 0 && (
+            <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-xl border border-red-100 bg-red-50 p-3">
+              {result.results
+                .filter((r) => r.status === "failed")
+                .map((r) => (
+                  <div key={r.row} className="text-xs text-red-700">
+                    Row {r.row} ({r.email || "no email"}): {r.error}
+                  </div>
+                ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="mt-6 flex justify-end gap-2">
+        {result ? (
+          <Button onClick={handleClose}>Done</Button>
+        ) : (
+          <>
+            <Button type="button" variant="secondary" onClick={handleClose}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => uploadMutation.mutate()}
+              disabled={rows.length === 0 || uploadMutation.isPending}
+            >
+              {uploadMutation.isPending
+                ? "Uploading…"
+                : `Upload ${rows.length || ""} user${rows.length === 1 ? "" : "s"}`}
+            </Button>
+          </>
+        )}
       </div>
-    </div>
+    </ModalFrame>
   );
 }

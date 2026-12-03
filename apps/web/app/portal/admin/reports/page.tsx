@@ -7,6 +7,22 @@ import { formatCents } from "@/lib/types/deliverable";
 import { PageHeader } from "@/components/portal/page-header";
 import { StatCard } from "@/components/portal/stat-card";
 import { BarChart } from "@/components/portal/bar-chart";
+import { DataTable, type DataTableColumn } from "@/components/portal/data-table";
+import { Card } from "@/components/portal/card";
+
+type FirmRow = NonNullable<Awaited<ReturnType<typeof fetchReports>>>["byFirm"][number];
+
+const firmColumns: DataTableColumn<FirmRow>[] = [
+  { key: "firm", header: "Firm", value: (f) => f.firm, render: (f) => f.firm },
+  { key: "cases", header: "Cases", value: (f) => f.cases, render: (f) => f.cases, align: "right" },
+  {
+    key: "revenue",
+    header: "Estimated revenue",
+    value: (f) => f.revenueCents,
+    render: (f) => formatCents(f.revenueCents),
+    align: "right",
+  },
+];
 
 export default function ReportsPage() {
   const { data } = useQuery({ queryKey: ["reports"], queryFn: fetchReports });
@@ -33,8 +49,7 @@ export default function ReportsPage() {
         />
       </div>
       <div className="grid gap-6 lg:grid-cols-2">
-        <div className="rounded-2xl border-[1.5px] border-pine/30 bg-white p-6">
-          <h3 className="mb-4 text-lg font-semibold text-pine">Delivered by service</h3>
+        <Card title="Delivered by service">
           <BarChart
             bars={(data?.byService ?? []).map((s) => ({
               label: SERVICE_BY_CODE[s.service].trackerCode,
@@ -42,28 +57,15 @@ export default function ReportsPage() {
               color: "#00856F",
             }))}
           />
-        </div>
-        <div className="rounded-2xl border-[1.5px] border-pine/30 bg-white p-6">
-          <h3 className="mb-4 text-lg font-semibold text-pine">By firm</h3>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-mint text-left text-[11px] font-bold uppercase tracking-wide text-ink/50">
-                <th className="py-2">Firm</th>
-                <th className="py-2">Cases</th>
-                <th className="py-2 text-right">Estimated revenue</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(data?.byFirm ?? []).map((f) => (
-                <tr key={f.firm} className="border-b border-mint/60">
-                  <td className="py-2">{f.firm}</td>
-                  <td className="py-2">{f.cases}</td>
-                  <td className="py-2 text-right">{formatCents(f.revenueCents)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        </Card>
+        <DataTable
+          title="By firm"
+          columns={firmColumns}
+          rows={data?.byFirm ?? []}
+          rowKey={(f) => f.firm}
+          defaultSort={{ key: "revenue", dir: "desc" }}
+          emptyLabel="No delivered cases yet."
+        />
       </div>
     </div>
   );

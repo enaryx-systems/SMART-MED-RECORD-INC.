@@ -3,8 +3,12 @@ import {
   BorderStyle,
   Document,
   Header,
+  HighlightColor,
   Packer,
+  PageBorderDisplay,
+  PageBorderOffsetFrom,
   PageBreak,
+  PageOrientation,
   Paragraph,
   ShadingType,
   TabStopPosition,
@@ -17,12 +21,21 @@ import {
 } from "docx";
 import type { DeliverableContent, Row, Section } from "../content";
 import { formatMoney, formatPdfRef } from "../../workflow/formatting";
+import type { Block } from "./blocks";
+import { blockLayout } from "./html";
 import {
+  FRAMED,
+  pageHeaderLine,
+  BS_FILL,
+  billingModel,
+  PL_HEADER,
+  SHEET_STYLE,
+  sheetTitle,
+  DS_FILL,
+  depositionHead,
   cellText,
   columnTotal,
-  demandDamages,
   eventLines,
-  fieldsOf,
   focusLine,
   generalInstructionLines,
   guidelineLine,
@@ -70,12 +83,474 @@ function chronologyHeader(h: CaseHeader) {
   });
 }
 
+/** Provider List cell: provider name, a blank line, then the specialty in italics. */
+const plRuns = (value: string) => {
+  const [first, ...rest] = value.split("\n");
+  return [
+    run(first ?? ""),
+    ...rest
+      .filter((l) => l.trim())
+      .flatMap((l) => [
+        new TextRun({ text: "", break: 1 }),
+        new TextRun({ text: l, font: FONT, size: 22, italics: true, break: 1 }),
+      ]),
+  ];
+};
+
+/** Billing Summary (reference: James Louthan): roll-up table, then one block per provider. */
+function billingDocx(content: DeliverableContent): (Paragraph | Table)[] {
+  const m = billingModel(content);
+  const sz = 9;
+  const t = (
+    text: string,
+    o: { bold?: boolean; color?: string; italics?: boolean; underline?: boolean } = {},
+  ) => run(text, { size: sz, ...o });
+  const c = (
+    children: TextRun[],
+    o: { fill?: string; span?: number; align?: "right" | "center"; noBorder?: boolean } = {},
+  ) =>
+    new TableCell({
+      children: [
+        new Paragraph({
+          children,
+          spacing: { after: 0 },
+          alignment:
+            o.align === "right"
+              ? AlignmentType.RIGHT
+              : o.align === "center"
+                ? AlignmentType.CENTER
+                : undefined,
+        }),
+      ],
+      columnSpan: o.span,
+      shading: o.fill ? { type: ShadingType.CLEAR, color: "auto", fill: o.fill } : undefined,
+      margins: { top: 20, bottom: 20, left: 60, right: 60 },
+      borders: o.noBorder
+        ? {
+            top: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+            bottom: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+            left: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+            right: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+          }
+        : undefined,
+    });
+  const grid = (rows: TableRow[], cols: number) =>
+    new Table({
+      width: { size: cols === 4 ? 72 : 62, type: WidthType.PERCENTAGE },
+      indent: { size: 600, type: WidthType.DXA },
+      rows,
+    });
+  const total = (v: string, extra = false) =>
+    new TableRow({
+      children: [
+        c([], { fill: BS_FILL.total }),
+        c([t("Total", { bold: true })], { fill: BS_FILL.total, align: "right" }),
+        c([t(v, { bold: true })], { fill: BS_FILL.total, align: "right" }),
+        ...(extra ? [c([], { noBorder: true })] : []),
+      ],
+    });
+  const blank = (extra = false) =>
+    new TableRow({
+      children: [c([]), c([]), c([]), ...(extra ? [c([], { noBorder: true })] : [])],
+    });
+  const out: (Paragraph | Table)[] = [
+    grid(
+      [
+        new TableRow({
+          children: [
+            c([t(sheetTitle(content), { bold: true })], {
+              fill: BS_FILL.title,
+              span: 3,
+              align: "center",
+            }),
+          ],
+        }),
+      ],
+      3,
+    ),
+    new Paragraph({ children: [], spacing: { after: 120 } }),
+  ];
+  if (m.event.trim())
+    out.push(
+      grid(
+        [
+          new TableRow({
+            children: [
+              c(
+                m.event.split("\n").flatMap((l, i) => [
+                  new TextRun({
+                    text: l,
+                    font: FONT,
+                    size: sz * 2,
+                    bold: true,
+                    underline: {},
+                    break: i ? 1 : undefined,
+                  }),
+                ]),
+                { fill: BS_FILL.title, span: 3, align: "center" },
+              ),
+            ],
+          }),
+        ],
+        3,
+      ),
+      new Paragraph({ children: [], spacing: { after: 120 } }),
+    );
+  out.push(
+    grid(
+      [
+        new TableRow({
+          children: [
+            c([t("Total Medical Expenses", { bold: true })], {
+              fill: BS_FILL.totals,
+              span: 3,
+              align: "center",
+            }),
+          ],
+        }),
+        ...m.providers.map(
+          (p) =>
+            new TableRow({
+              children: [
+                c([t(p.name)]),
+                c([t(p.services)], { align: "right" }),
+                c([t(formatMoney(p.totalCents))], { align: "right" }),
+              ],
+            }),
+        ),
+        blank(),
+        total(formatMoney(m.totalCents)),
+      ],
+      3,
+    ),
+    new Paragraph({ children: [], spacing: { after: 480 } }),
+  );
+  for (const p of m.providers) {
+    out.push(
+      grid(
+        [
+          new TableRow({
+            children: [
+              c([t(p.name, { bold: true })], { fill: BS_FILL.provider, span: 3, align: "center" }),
+              c([], { noBorder: true }),
+            ],
+          }),
+          ...p.rows.map(
+            (r) =>
+              new TableRow({
+                children: [
+                  c([t(r.date)], { align: "right" }),
+                  c([t(r.service)], { align: "right" }),
+                  c([t(r.amount)], { align: "right" }),
+                  c([t(r.ref, { italics: true, color: "C00000" })], { noBorder: true }),
+                ],
+              }),
+          ),
+          blank(true),
+          total(formatMoney(p.totalCents), true),
+        ],
+        4,
+      ),
+      new Paragraph({ children: [], spacing: { after: 240 } }),
+    );
+  }
+  return out;
+}
+
+/** Page header with the name left and DOB/DOI right (Expert Opinion, Accident Timeline). */
+function splitHeader(left: string, right: string, italics: boolean) {
+  return new Header({
+    children: [
+      new Paragraph({
+        tabStops: [{ type: TabStopType.RIGHT, position: TabStopPosition.MAX }],
+        spacing: { after: 240 },
+        children: [
+          new TextRun({ text: left, font: FONT, size: 22, bold: true, italics }),
+          new TextRun({ text: `\t${right}`, font: FONT, size: 22, bold: true, italics }),
+        ],
+      }),
+    ],
+  });
+}
+
+/** Narrative Summary page header: patient name, then DOB, bold black (every page). */
+function narrativeHeader(h: CaseHeader) {
+  return new Header({
+    children: [
+      new Paragraph({
+        tabStops: [{ type: TabStopType.LEFT, position: 3312 }],
+        spacing: { after: 240 },
+        children: [
+          new TextRun({ text: h.patient, font: FONT, size: 22, bold: true }),
+          new TextRun({ text: h.dob ? `	DOB: ${h.dob}` : "", font: FONT, size: 22, bold: true }),
+        ],
+      }),
+    ],
+  });
+}
+
+const PAGE_FRAME = (() => {
+  const line = { style: BorderStyle.SINGLE, size: 6, color: "000000", space: 24 };
+  return {
+    pageBorders: { display: PageBorderDisplay.ALL_PAGES, offsetFrom: PageBorderOffsetFrom.PAGE },
+    pageBorderTop: line,
+    pageBorderRight: line,
+    pageBorderBottom: line,
+    pageBorderLeft: line,
+  };
+})();
+
+/**
+ * Narrative Summary section (reference layout): centred bold-italic-underlined
+ * heading — the post-injury one highlighted yellow — then justified prose with
+ * a half-inch first-line indent and a black "(PDF REF: n)".
+ */
+function narrativeBlocks(s: Extract<Section, { kind: "paragraphs" }>): Paragraph[] {
+  const out: Paragraph[] = [];
+  if (s.title.trim())
+    out.push(
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { after: 240 },
+        children: [
+          new TextRun({
+            text: s.title,
+            font: FONT,
+            size: 22,
+            bold: true,
+            italics: true,
+            underline: {},
+            highlight: s.id === "post" ? HighlightColor.YELLOW : undefined,
+          }),
+        ],
+      }),
+    );
+  for (const p of s.items) {
+    const ref = proseRef(p.pageRefs, s.refLabel ?? "PDF REF");
+    out.push(
+      new Paragraph({
+        alignment: AlignmentType.JUSTIFIED,
+        indent: { firstLine: 720 },
+        spacing: { after: 220 },
+        children: [...lines(p.text.trim()), ...(ref ? [run(ref)] : [])],
+      }),
+      ...commentPara(p.comment),
+    );
+  }
+  return out;
+}
+
+// ------------------------------------------------- settlement demand
+
+/** Bold "label : value" rows: label at 1.6", colon at 4", value at 4.5". */
+const KV_TABS = [
+  { type: TabStopType.LEFT, position: 5040 },
+  { type: TabStopType.LEFT, position: 5760 },
+];
+
+/** The Settlement Demand, block by block (see demand-layout.ts). */
+function blocksDocx(blocks: Block[]): (Paragraph | Table)[] {
+  const out: (Paragraph | Table)[] = [];
+  for (const b of blocks) {
+    switch (b.t) {
+      case "heading":
+        out.push(
+          b.style === "red"
+            ? new Paragraph({
+                spacing: { before: 280, after: 200 },
+                children: [run(b.text, { bold: true, underline: true, color: "C00000" })],
+              })
+            : new Paragraph({
+                alignment: AlignmentType.CENTER,
+                spacing: { before: 240, after: 240 },
+                children: [
+                  new TextRun({
+                    text: b.text,
+                    font: FONT,
+                    size: 22,
+                    bold: true,
+                    underline: {},
+                    italics: b.style === "highlight",
+                    highlight: b.style === "highlight" ? HighlightColor.YELLOW : undefined,
+                  }),
+                ],
+              }),
+        );
+        break;
+      case "center":
+        out.push(
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { after: 200 },
+            children: segRuns(b.segs),
+          }),
+        );
+        break;
+      case "box":
+        out.push(
+          new Table({
+            width: { size: 88, type: WidthType.PERCENTAGE },
+            alignment: AlignmentType.CENTER,
+            borders: {
+              top: { style: BorderStyle.SINGLE, size: 6, color: "2F5597" },
+              bottom: { style: BorderStyle.SINGLE, size: 6, color: "2F5597" },
+              left: { style: BorderStyle.SINGLE, size: 6, color: "2F5597" },
+              right: { style: BorderStyle.SINGLE, size: 6, color: "2F5597" },
+              insideHorizontal: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+              insideVertical: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+            },
+            rows: [
+              new TableRow({
+                cantSplit: true,
+                children: [
+                  new TableCell({
+                    margins: { top: 120, bottom: 120, left: 200, right: 200 },
+                    children: [
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        spacing: { after: 160 },
+                        children: [run(b.title, { bold: true, italics: true })],
+                      }),
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        children: segRuns(b.segs),
+                      }),
+                    ],
+                  }),
+                ],
+              }),
+            ],
+          }),
+        );
+        break;
+      case "arrow":
+        out.push(
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { before: 40, after: 40 },
+            children: [
+              new TextRun({
+                text: b.blue ? "\u2B07" : "\u2193",
+                font: "Segoe UI Symbol",
+                size: 32,
+                bold: true,
+                color: b.blue ? "4472C4" : "000000",
+              }),
+            ],
+          }),
+        );
+        break;
+      case "cover":
+        out.push(
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { before: 4200, after: 4800 },
+            children: [run(b.title, { bold: true, size: 22 })],
+          }),
+          ...b.lines.map(
+            (l) =>
+              new Paragraph({
+                alignment: AlignmentType.RIGHT,
+                spacing: { after: 160 },
+                children: [run(l, { bold: true, size: 13 })],
+              }),
+          ),
+          new Paragraph({ children: [new PageBreak()] }),
+        );
+        break;
+      case "date":
+        out.push(
+          new Paragraph({
+            indent: { left: 5760 },
+            spacing: { before: 360, after: 360 },
+            children: [run(b.text, { bold: true })],
+          }),
+        );
+        break;
+      case "plain":
+        out.push(
+          new Paragraph({
+            spacing: { after: b.tight ? 40 : 240 },
+            children: b.segs.flatMap((g) =>
+              g.text.split("\n").map(
+                (l, i) =>
+                  new TextRun({
+                    text: l,
+                    font: FONT,
+                    size: 22,
+                    bold: g.bold,
+                    break: i > 0 ? 1 : undefined,
+                  }),
+              ),
+            ),
+          }),
+        );
+        break;
+      case "para":
+        out.push(
+          new Paragraph({
+            alignment: AlignmentType.JUSTIFIED,
+            indent: b.indent === false ? undefined : { firstLine: 720 },
+            spacing: { after: 240 },
+            children: segRuns(b.segs),
+          }),
+          ...commentPara(b.comment),
+        );
+        break;
+      case "kv":
+        b.rows.forEach((r, i) =>
+          out.push(
+            new Paragraph({
+              indent: { left: 2304, hanging: 0 },
+              tabStops: KV_TABS,
+              spacing: {
+                before: r.gapBefore ? 240 : 0,
+                after: i === b.rows.length - 1 ? 240 : 0,
+              },
+              children: [
+                run(r.label, { bold: true }),
+                run("\t:\t", { bold: true }),
+                run(r.value, { bold: true, underline: r.underline }),
+              ],
+            }),
+          ),
+        );
+        break;
+      case "bullets":
+        b.items.forEach((item, i) =>
+          out.push(
+            new Paragraph({
+              bullet: { level: 0 },
+              indent: b.plain ? { left: 720, hanging: 360 } : { left: 2664, hanging: 360 },
+              spacing: { after: i === b.items.length - 1 ? 240 : 0 },
+              children: [run(item, { bold: !b.plain })],
+            }),
+          ),
+        );
+        break;
+      case "signoff":
+        out.push(
+          new Paragraph({
+            indent: { left: 4320 },
+            spacing: { before: 240, after: 720 },
+            children: [run(b.text)],
+          }),
+        );
+        break;
+      case "pagebreak":
+        out.push(new Paragraph({ children: [new PageBreak()] }));
+        break;
+    }
+  }
+  return out;
+}
+
 // Word export (Build Spec §10): Times New Roman 11 pt, bold headings, blue
 // table headers, red-italic comments, dark-blue PDF REFs, repeated header rows.
 
 const FONT = "Times New Roman";
-const HEADER_FILL = "BDD6EE";
-const BANNER_FILL = "DEEAF6";
+const BLUE_HEADER_FILL = "BDD6EE";
+const BLUE_BANNER_FILL = "DEEAF6";
 const COMMENT_RED = "FF0000";
 const REF_BLUE = "000099";
 
@@ -151,33 +626,37 @@ function cell(children: Paragraph[], o: { fill?: string; span?: number; width?: 
   });
 }
 
-function tableSection(content: DeliverableContent, s: Extract<Section, { kind: "table" }>): Table {
+function tableSection(
+  content: DeliverableContent,
+  table: Extract<Section, { kind: "table" }>,
+): Table {
+  const isPl = content.service === "PL";
+  // The reference provider list has no S.NO column.
+  const s = isPl ? { ...table, serial: false } : table;
   const cols = s.columns;
+  const sheet = SHEET_STYLE[content.service];
+  const center = !!sheet?.center || isPl;
+  const align = center ? AlignmentType.CENTER : undefined;
   const totalWidth =
     cols.reduce((a, c) => a + (c.width ?? 20), 0) + (s.serial ? 6 : 0) + (s.pdfRefHeader ? 10 : 0);
   const pct = (w: number) => Math.max(4, Math.round((w / totalWidth) * 100));
   const span = cols.length + (s.serial ? 1 : 0) + (s.pdfRefHeader ? 1 : 0);
+  // Deposition summaries use the reference's tan header and plain bold banners.
+  const isDs = content.service === "DS";
+  const headerFill = isDs ? DS_FILL : sheet ? sheet.header : isPl ? PL_HEADER : BLUE_HEADER_FILL;
+  const headerColor = sheet?.headerText;
+  const th = (text: string) =>
+    para([run(text, { bold: true, color: headerColor })], {
+      align: sheet || isPl ? AlignmentType.CENTER : undefined,
+    });
+  const bannerFill = isDs ? DS_FILL : BLUE_BANNER_FILL;
 
   const header = new TableRow({
     tableHeader: true,
     children: [
-      ...(s.serial
-        ? [cell([para([run("S.NO", { bold: true })])], { fill: HEADER_FILL, width: pct(6) })]
-        : []),
-      ...cols.map((c) =>
-        cell([para([run(c.header, { bold: true })])], {
-          fill: HEADER_FILL,
-          width: pct(c.width ?? 20),
-        }),
-      ),
-      ...(s.pdfRefHeader
-        ? [
-            cell([para([run(s.pdfRefHeader, { bold: true })])], {
-              fill: HEADER_FILL,
-              width: pct(10),
-            }),
-          ]
-        : []),
+      ...(s.serial ? [cell([th("S.NO")], { fill: headerFill, width: pct(6) })] : []),
+      ...cols.map((c) => cell([th(c.header)], { fill: headerFill, width: pct(c.width ?? 20) })),
+      ...(s.pdfRefHeader ? [cell([th(s.pdfRefHeader)], { fill: headerFill, width: pct(10) })] : []),
     ],
   });
 
@@ -187,8 +666,12 @@ function tableSection(content: DeliverableContent, s: Extract<Section, { kind: "
       return new TableRow({
         children: [
           cell(
-            [para(lines(r.banner, { bold: true, italics: true }), { align: AlignmentType.CENTER })],
-            { fill: BANNER_FILL, span },
+            [
+              para(lines(r.banner, { bold: true, italics: !isDs }), {
+                align: AlignmentType.CENTER,
+              }),
+            ],
+            { fill: bannerFill, span },
           ),
         ],
       });
@@ -196,15 +679,34 @@ function tableSection(content: DeliverableContent, s: Extract<Section, { kind: "
     n++;
     return new TableRow({
       children: [
-        ...(s.serial ? [cell([para([run(String(n))])])] : []),
+        ...(s.serial ? [cell([para([run(String(n))], { align: AlignmentType.CENTER })])] : []),
         ...cols.map((c, i) => {
           const value = cellText(c.type, r.cells[c.key]);
-          const children = [para(c.key === "events" ? eventRuns(value) : lines(value))];
+          const runs =
+            c.key === "events"
+              ? eventRuns(value)
+              : isPl && c.key === "provider"
+                ? plRuns(value)
+                : lines(value);
+          const children = [
+            para(runs, {
+              align: center || (c.type === "date" && !!sheet) ? AlignmentType.CENTER : align,
+            }),
+          ];
           if (i === cols.length - 1) children.push(...commentPara(r.comment));
           return cell(children);
         }),
         ...(s.pdfRefHeader
-          ? [cell([para([run(formatPdfRef(r.pageRefs), { color: REF_BLUE })])])]
+          ? [
+              cell([
+                para(
+                  [run(formatPdfRef(r.pageRefs), { color: sheet || isPl ? undefined : REF_BLUE })],
+                  {
+                    align: sheet || isPl ? AlignmentType.CENTER : undefined,
+                  },
+                ),
+              ]),
+            ]
           : []),
       ],
     });
@@ -234,7 +736,27 @@ function tableSection(content: DeliverableContent, s: Extract<Section, { kind: "
 
   return new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
-    rows: [header, ...body],
+    rows: [
+      ...(sheet
+        ? [
+            new TableRow({
+              children: [
+                cell(
+                  [
+                    para([run(sheetTitle(content), { bold: true, size: 13 })], {
+                      align: AlignmentType.CENTER,
+                    }),
+                  ],
+                  { fill: sheet.title, span },
+                ),
+              ],
+            }),
+            new TableRow({ children: [cell([para([], { after: 0 })], { span })] }),
+          ]
+        : []),
+      header,
+      ...body,
+    ],
     borders: {
       top: { style: BorderStyle.SINGLE, size: 4, color: "000000" },
       bottom: { style: BorderStyle.SINGLE, size: 4, color: "000000" },
@@ -307,13 +829,14 @@ function sectionBlocks(
       return out;
     }
     case "fields":
-      if (s.id === "general" || (content.service === "DL" && s.id === "inputs")) return out;
+      if (s.id === "general" || (content.service === "DS" && s.id === "caption")) return out;
       if (s.title) out.push(heading(s.title));
       s.fields.forEach((f) =>
         out.push(para([run(`${f.label}: `, { bold: true }), ...lines(f.value.trim() || "______")])),
       );
       return out;
     case "paragraphs":
+      if (content.service === "NS") return narrativeBlocks(s);
       out.push(heading(s.title));
       s.items.forEach((p) => {
         const ref = proseRef(p.pageRefs, s.refLabel ?? "PDF REF");
@@ -340,22 +863,8 @@ function sectionBlocks(
       );
       return out;
     case "table":
-      if (content.service === "DL" && s.id === "exhibits") {
-        out.push(
-          new Paragraph({ children: [new PageBreak()] }),
-          heading("TABLE OF EXHIBITS", true),
-        );
-        s.rows
-          .filter((r) => !r.banner)
-          .forEach((r, i) => out.push(para([run(`Exhibit-${i + 1} : ${r.cells.label ?? ""}`)])));
-        return out;
-      }
-      if (s.title) out.push(heading(s.title));
+      if (s.title && content.service !== "DS") out.push(heading(s.title));
       out.push(tableSection(content, s), para([]));
-      if (content.service === "DL" && s.id === "future") {
-        out.push(heading("SUMMARY OF DAMAGES"));
-        demandDamages(content).forEach(([k, v]) => out.push(para([run(`${k} : ${v}`)])));
-      }
       return out;
   }
 }
@@ -366,25 +875,12 @@ export async function renderDocx(
 ): Promise<Buffer> {
   const top: Paragraph[] = [];
   const isChronology = content.service === "MC" || content.service === "MC_CS";
-  if (content.service === "DL") {
-    const inputs = fieldsOf(content, "inputs");
-    const cap = fieldsOf(content, "caption");
-    const date = new Date().toLocaleDateString("en-US", {
-      month: "long",
-      day: "numeric",
-      year: "numeric",
-      timeZone: "UTC",
-    });
-    top.push(
-      heading("SETTLEMENT DEMAND", true),
-      para([run(`DATE: ${date}`, { bold: true })]),
-      para([run("Addressee:", { bold: true })]),
-      para(lines(inputs.addressee?.value || "______")),
-      ...["ourClient", "yourInsured", "claimNumber", "dateOfLoss"].map((k) =>
-        para([run(`${cap[k]?.label ?? k}\t: `, { bold: true }), run(cap[k]?.value ?? "")]),
-      ),
-      para([run(`Dear ${inputs.salutation?.value || "______"}:`)]),
-    );
+  const isNarrative = content.service === "NS";
+  const isDemand = content.service === "DL";
+  const isSheet = !!SHEET_STYLE[content.service];
+  const isBilling = content.service === "BS";
+  if (isDemand || isSheet || isBilling) {
+    // The whole letter is drawn from the shared layout below.
   } else if (isChronology) {
     top.push(
       para([run("Medical Chronology/Summary", { bold: true, size: 12 })], {
@@ -396,30 +892,77 @@ export async function renderDocx(
         after: 200,
       }),
     );
+  } else if (content.service === "PL") {
+    top.push(
+      para([run(content.patient, { bold: true, italics: true })], { after: 360 }),
+      para([run(content.title, { bold: true, underline: true })], {
+        align: AlignmentType.CENTER,
+        after: 360,
+      }),
+    );
+  } else if (content.service === "DS") {
+    const d = depositionHead(content);
+    const title = (text: string) =>
+      para([run(text, { bold: true, underline: true })], {
+        align: AlignmentType.CENTER,
+        after: 240,
+      });
+    top.push(
+      title(d.title),
+      ...(d.date ? [title(d.date)] : []),
+      para([], { after: 240 }),
+      ...d.caption.map(([k, v]) => para([run(`${k}: `, { bold: true }), run(v)], { after: 200 })),
+      para([run(d.exhibits, { bold: true })], { align: AlignmentType.CENTER, after: 240 }),
+    );
+  } else if (isNarrative) {
+    top.push(
+      para([run(content.title, { bold: true, underline: true })], {
+        align: AlignmentType.CENTER,
+        after: 240,
+      }),
+    );
   } else {
     top.push(heading(content.title, true));
   }
 
-  const tail: Paragraph[] =
-    content.service === "DL"
-      ? [
-          para([run("Sincerely,")], { align: AlignmentType.RIGHT }),
-          para([run("______________________")], { align: AlignmentType.RIGHT }),
-          para([run("Enclosure")]),
-          para([run(`cc: ${content.patient}`)]),
-        ]
-      : [];
+  const tail: Paragraph[] = isNarrative
+    ? [para([run("*********************")], { align: AlignmentType.CENTER })]
+    : [];
+
+  const line = pageHeaderLine(content, opts.header);
+  const header = opts.header
+    ? isChronology
+      ? chronologyHeader(opts.header)
+      : isNarrative
+        ? narrativeHeader(opts.header)
+        : line
+          ? splitHeader(line.left, line.right, line.italic)
+          : undefined
+    : undefined;
+  const layout = blockLayout(content, opts.header);
 
   const doc = new Document({
     styles: { default: { document: { run: { font: FONT, size: 22 } } } },
     sections: [
       {
-        properties: { page: { margin: { top: 1008, bottom: 1008, left: 1008, right: 1008 } } },
-        headers:
-          isChronology && opts.header ? { default: chronologyHeader(opts.header) } : undefined,
+        properties: {
+          page: {
+            margin:
+              isSheet || isBilling
+                ? { top: 720, bottom: 720, left: 720, right: 720 }
+                : { top: 1008, bottom: 1008, left: 1008, right: 1008 },
+            size: isSheet || isBilling ? { orientation: PageOrientation.LANDSCAPE } : undefined,
+            borders: FRAMED.has(content.service) ? PAGE_FRAME : undefined,
+          },
+        },
+        headers: header ? { default: header } : undefined,
         children: [
           ...top,
-          ...content.sections.flatMap((s) => sectionBlocks(content, s, opts.header)),
+          ...(isBilling
+            ? billingDocx(content)
+            : isDemand
+              ? blocksDocx(layout ?? [])
+              : content.sections.flatMap((s) => sectionBlocks(content, s, opts.header))),
           ...tail,
         ],
       },

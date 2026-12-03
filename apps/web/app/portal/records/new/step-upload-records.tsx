@@ -1,3 +1,4 @@
+import { FormCard } from "@/components/portal/form-field";
 import { Dropzone } from "@/components/portal/dropzone";
 
 export function StepUploadRecords({
@@ -10,11 +11,11 @@ export function StepUploadRecords({
   onRemove: (index: number) => void;
 }) {
   return (
-    <div>
-      <p className="mb-4 text-sm text-ink/60">
-        Upload supporting records for this case. You can also add these later.
-      </p>
+    <FormCard
+      title="Upload records"
+      description="Upload supporting records for this case. You can also add these later."
+    >
       <Dropzone files={files} onAdd={onAdd} onRemove={onRemove} />
-    </div>
+    </FormCard>
   );
 }

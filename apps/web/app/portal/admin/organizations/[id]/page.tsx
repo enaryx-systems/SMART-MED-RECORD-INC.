@@ -17,6 +17,7 @@ import { DownloadMenu, type DownloadFormat } from "@/components/portal/download-
 import { downloadCasesCsv, downloadCasesExcel, printCasesPdf } from "@/lib/utils/case-export";
 import { getCreatedRange, getMonthRange, pastMonthsWithData } from "@/lib/utils/date-range";
 import { CASE_TYPE_LABEL, type Case, type SortDir } from "@/lib/types/portal";
+import { Button, IconButton } from "@/components/portal/button";
 
 const PAGE_SIZE = 15;
 
@@ -181,8 +182,8 @@ export default function AdminOrganizationDetailPage() {
         description="This firm's users and cases, kept separate from every other organization."
       />
 
-      <div className="rounded-2xl border-[1.5px] border-pine/30 bg-white p-6 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]">
-        <h3 className="mb-4 text-lg font-bold text-pine">Users</h3>
+      <div className="portal-card portal-card-pad">
+        <h3 className="portal-section-title mb-4 text-pine">Users</h3>
         {data.users && data.users.length > 0 ? (
           <ul className="divide-y divide-mint">
             {data.users.map((u) => (
@@ -199,7 +200,7 @@ export default function AdminOrganizationDetailPage() {
 
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-lg font-bold text-pine">Cases</h3>
+          <h3 className="portal-section-title text-pine">Cases</h3>
           <DownloadMenu
             disabled={rows.length === 0}
             onSelect={async (format) => {
@@ -222,23 +223,22 @@ export default function AdminOrganizationDetailPage() {
           />
         </div>
 
-        <div className="flex min-w-[260px] items-center gap-1 rounded-lg border-2 border-pine/25 bg-white pl-3 pr-1.5">
-          <Search size={16} className="shrink-0 text-ink/40" />
+        <div className="flex h-9 min-w-[260px] items-center gap-1 rounded-lg border border-pine/30 bg-white pl-3 pr-1 focus-within:border-emerald focus-within:ring-2 focus-within:ring-emerald/15">
+          <Search size={16} className="shrink-0" />
           <input
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search case # or matter…"
-            className="h-10 flex-1 bg-transparent px-2 text-sm text-ink outline-none placeholder:text-ink/40"
+            className="h-full min-w-0 flex-1 bg-transparent px-2 text-sm text-ink outline-none placeholder:text-ink/40"
           />
           {searchInput && (
-            <button
-              type="button"
+            <IconButton
+              label="Clear search"
+              className="shrink-0"
               onClick={() => setSearchInput("")}
-              className="shrink-0 rounded p-1 text-ink/40 transition-colors duration-fast hover:text-ink"
-              aria-label="Clear search"
             >
               <X size={14} />
-            </button>
+            </IconButton>
           )}
           <CaseFilterPanel
             clientOptions={clientOptions}
@@ -260,13 +260,9 @@ export default function AdminOrganizationDetailPage() {
                 onSelect={(format) => runExport(format, Array.from(selected.values()), data.name)}
               />
             </div>
-            <button
-              type="button"
-              onClick={() => setSelected(new Map())}
-              className="text-sm font-semibold text-ink/60 hover:text-ink"
-            >
+            <Button variant="ghost" size="md" onClick={() => setSelected(new Map())}>
               Deselect all
-            </button>
+            </Button>
           </div>
         )}
 

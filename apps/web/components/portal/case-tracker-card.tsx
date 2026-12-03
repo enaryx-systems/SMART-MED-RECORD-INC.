@@ -67,16 +67,16 @@ export function CaseTrackerCard({ data }: { data: Case }) {
   const rangeInvalid = lowN != null && highN != null && lowN > highN;
 
   return (
-    <div className="rounded-2xl border-[1.5px] border-pine/30 bg-white p-6 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]">
+    <div className="portal-card portal-card-pad">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-xs font-bold uppercase tracking-wide text-emerald">Case tracker</h3>
+        <h3 className="portal-label text-emerald">Case tracker</h3>
         <label className="flex items-center gap-2 text-sm text-ink">
           <input
             type="checkbox"
             checked={data.isDuplicate}
             disabled={duplicateMutation.isPending}
             onChange={(e) => duplicateMutation.mutate(e.target.checked)}
-            className="h-4 w-4 accent-emerald"
+            className="portal-checkbox"
           />
           Flag as duplicate
         </label>
@@ -89,7 +89,7 @@ export function CaseTrackerCard({ data }: { data: Case }) {
         }}
       >
         <div>
-          <label className="mb-1.5 block text-xs font-semibold text-ink/60">Est. hours (low)</label>
+          <label className="portal-field-label">Est. hours (low)</label>
           <TextInput
             type="number"
             min="0"
@@ -100,9 +100,7 @@ export function CaseTrackerCard({ data }: { data: Case }) {
           />
         </div>
         <div>
-          <label className="mb-1.5 block text-xs font-semibold text-ink/60">
-            Est. hours (high)
-          </label>
+          <label className="portal-field-label">Est. hours (high)</label>
           <TextInput
             type="number"
             min="0"
@@ -113,7 +111,7 @@ export function CaseTrackerCard({ data }: { data: Case }) {
           />
         </div>
         <div>
-          <label className="mb-1.5 block text-xs font-semibold text-ink/60">Production hours</label>
+          <label className="portal-field-label">Production hours</label>
           <TextInput
             type="number"
             min="0"

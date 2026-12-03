@@ -93,7 +93,7 @@ export function GuidelineBox({
   emphasis?: { text: string; underline?: boolean }[];
 }) {
   return (
-    <div className="border border-black bg-white px-4 py-3 font-[Times_New_Roman,Times,serif] text-[13px] leading-snug text-black">
+    <div className="border border-black bg-white px-4 py-3 font-[Times_New_Roman,Times,serif] text-xs-plus leading-snug text-black">
       {title && <p className="mb-3 text-center font-bold underline">{title}</p>}
       {text
         .split("\n")
@@ -147,4 +147,17 @@ export function guidelineProps(
     ...(m ? [{ text: m[1] }, { text: m[2] }] : []),
   ];
   return { generalLines, emphasis };
+}
+
+/** Narrative Summary top (reference layout): name and DOB in bold, underlined title. */
+export function NarrativePageHead({ patient, dob }: { patient: string; dob?: string | null }) {
+  return (
+    <div className="font-[Times_New_Roman,Times,serif] text-black">
+      <div className="flex gap-16 text-sm font-bold">
+        <span className="min-w-40">{patient}</span>
+        {dob && <span>DOB: {dob}</span>}
+      </div>
+      <h4 className="mt-5 text-center text-base font-bold underline">Narrative Summary</h4>
+    </div>
+  );
 }

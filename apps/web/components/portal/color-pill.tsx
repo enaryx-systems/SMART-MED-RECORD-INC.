@@ -1,6 +1,8 @@
 import { getColorForKey } from "@/lib/utils/entity-color";
+import { Tag } from "@/components/portal/tag";
+import { withExportText } from "@/lib/utils/export-text";
 
-export function ColorPill({
+function ColorPillImpl({
   colorKey,
   label,
   icon: Icon,
@@ -9,14 +11,12 @@ export function ColorPill({
   label: string;
   icon: React.ComponentType<{ size?: number }>;
 }) {
-  const color = getColorForKey(colorKey);
   return (
-    <span
-      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold"
-      style={{ backgroundColor: `${color}1F`, color }}
-    >
-      <Icon size={12} />
+    <Tag color={getColorForKey(colorKey)} icon={<Icon size={12} />}>
       {label}
-    </span>
+    </Tag>
   );
 }
+
+/** Downloads: ColorPill exports as plain text. */
+export const ColorPill = withExportText(ColorPillImpl, (p) => p.label);

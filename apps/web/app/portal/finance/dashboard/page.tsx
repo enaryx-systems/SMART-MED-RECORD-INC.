@@ -11,6 +11,7 @@ import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { useAppSelector } from "@/redux/hooks";
 import { useState } from "react";
 import type { Invoice } from "@/lib/types/portal";
+import { Card } from "@/components/portal/card";
 
 function formatAmount(cents: number) {
   return (cents / 100).toLocaleString(undefined, { style: "currency", currency: "USD" });
@@ -38,7 +39,7 @@ export default function FinanceDashboardPage() {
   });
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <PageHeader
         title="Finance dashboard"
         description={`Welcome${user ? `, ${user.name.split(" ")[0]}` : ""}. Invoice status across every organization.`}
@@ -52,24 +53,17 @@ export default function FinanceDashboardPage() {
       )}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="rounded-2xl border-[1.5px] border-pine/30 bg-white p-6 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]">
-          <div className="text-sm font-semibold text-ink/75">Outstanding</div>
-          <div className="mt-3 text-3xl font-bold text-gold">
-            {formatAmount(summary?.outstandingCents ?? 0)}
-          </div>
-        </div>
-        <div className="rounded-2xl border-[1.5px] border-pine/30 bg-white p-6 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]">
-          <div className="text-sm font-semibold text-ink/75">Collected</div>
-          <div className="mt-3 text-3xl font-bold text-emerald">
-            {formatAmount(summary?.paidCents ?? 0)}
-          </div>
-        </div>
+        <StatCard
+          label="Outstanding"
+          value={formatAmount(summary?.outstandingCents ?? 0)}
+          color="#B78A3D"
+        />
+        <StatCard label="Collected" value={formatAmount(summary?.paidCents ?? 0)} color="#00856F" />
         <StatCard label="Pending invoices" value={summary?.pendingCount ?? 0} color="#B78A3D" />
         <StatCard label="Paid invoices" value={summary?.paidCount ?? 0} color="#00856F" />
       </div>
 
-      <div className="rounded-2xl border-[1.5px] border-pine/30 bg-white p-6 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]">
-        <h3 className="mb-4 text-lg font-bold text-pine">Pending invoices</h3>
+      <Card title="Pending invoices">
         <p className="-mt-3 mb-4 text-xs text-ink/50">
           Not yet paid, soonest due first — paid invoices aren&rsquo;t shown here.
         </p>
@@ -83,7 +77,7 @@ export default function FinanceDashboardPage() {
           onPageChange={() => {}}
           onView={(invoice) => setViewing(invoice)}
         />
-      </div>
+      </Card>
 
       <InvoiceDetailModal invoice={viewing} canEdit={false} onClose={() => setViewing(null)} />
     </div>

@@ -23,7 +23,8 @@ import {
   ShieldCheck,
   XCircle,
 } from "lucide-react";
-import { ApiError } from "@/lib/api/client";
+import { ApiError, downloadUrl, fetchDocuments } from "@/lib/api/client";
+import { getAuthToken } from "@/lib/auth/token";
 import {
   PREFILL_SERVICES,
   fetchPreviewHtml,
@@ -44,19 +45,19 @@ import { CASE_PATH_PREFIX, mmrHref } from "@/lib/auth/role-routes";
 import { SERVICE_BY_CODE } from "@/lib/data/service-catalog";
 import type { DeliverableContent, LineWorkspace, Section } from "@/lib/types/deliverable";
 import { usDate } from "@/lib/types/deliverable";
-import type { LineStatus, Role } from "@/lib/types/portal";
+import type { CaseDocument, LineStatus, Role } from "@/lib/types/portal";
 import { Stepper } from "@/components/portal/stepper";
-import { Button } from "@/components/portal/button";
+import { Button, SegmentedControl } from "@/components/portal/button";
 import { LineStatusPill } from "@/components/portal/line-status-pill";
 import { DownloadButtons } from "@/components/portal/download-buttons";
 import { SectionEditor, verificationProgress } from "@/components/portal/workspace/section-editor";
 import {
   ChronologyPageHead,
+  NarrativePageHead,
   guidelineProps,
 } from "@/components/portal/workspace/chronology-header";
 
-const card =
-  "rounded-2xl border-[1.5px] border-pine/30 bg-white shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]";
+const card = "portal-card";
 
 const LINE_STEPS = [
   { label: "Assigned" },
@@ -81,6 +82,63 @@ type SaveState = "idle" | "dirty" | "saving" | "saved" | "error";
 
 // ----------------------------------------------------------- side panels
 
+/** Opens a case file in the panel (blob URL — the download needs the bearer token). */
+function CaseFileViewer({
+  caseId,
+  doc,
+  onBack,
+}: {
+  caseId: string;
+  doc: CaseDocument;
+  onBack: () => void;
+}) {
+  const { data: url, isError } = useQuery({
+    queryKey: ["case-file-blob", doc.id],
+    queryFn: async () => {
+      const token = await getAuthToken();
+      const res = await fetch(downloadUrl(caseId, doc.id), {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error("download failed");
+      return URL.createObjectURL(await res.blob());
+    },
+    staleTime: Infinity,
+  });
+  const viewable = doc.mimeType === "application/pdf" || doc.mimeType.startsWith("image/");
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex items-center gap-2 border-b border-mint px-3 py-2 text-xs">
+        <Button variant="secondary" size="sm" onClick={onBack}>
+          <ArrowLeft size={13} /> Files
+        </Button>
+        <span className="min-w-0 truncate font-semibold text-pine">{doc.fileName}</span>
+        {url && (
+          <a
+            href={url}
+            download={doc.fileName}
+            className="ml-auto shrink-0 text-emerald hover:underline"
+          >
+            Download
+          </a>
+        )}
+      </div>
+      {isError && <p className="p-4 text-sm text-red-600">Could not open this file.</p>}
+      {!url && !isError && <p className="p-4 text-sm text-ink/50">Loading file…</p>}
+      {url &&
+        (viewable ? (
+          <iframe title={doc.fileName} src={url} className="min-h-[70vh] w-full flex-1" />
+        ) : (
+          <p className="p-4 text-sm text-ink/60">
+            This file type can&rsquo;t be previewed here — use Download.
+          </p>
+        ))}
+    </div>
+  );
+}
+
+const fileSize = (b: number) =>
+  b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`;
+
 function SourcePanel({
   caseId,
   pages,
@@ -92,6 +150,8 @@ function SourcePanel({
   page: number;
   setPage: (p: number) => void;
 }) {
+  const [openDoc, setOpenDoc] = useState<CaseDocument | null>(null);
+  const [showMerged, setShowMerged] = useState(pages > 0);
   const {
     data: url,
     isLoading,
@@ -99,52 +159,104 @@ function SourcePanel({
   } = useQuery({
     queryKey: ["mmr-url", caseId],
     queryFn: () => fetchMmrUrl(caseId),
-    enabled: pages > 0,
+    enabled: pages > 0 && showMerged,
     staleTime: Infinity,
   });
-  if (pages === 0)
+  const { data: docs = [], isLoading: docsLoading } = useQuery({
+    queryKey: ["documents", caseId],
+    queryFn: () => fetchDocuments(caseId),
+  });
+  const records = docs.filter((d) => d.kind !== "DELIVERABLE");
+
+  if (openDoc)
+    return <CaseFileViewer caseId={caseId} doc={openDoc} onBack={() => setOpenDoc(null)} />;
+
+  if (pages > 0 && showMerged)
     return (
-      <p className="p-4 text-sm text-ink/60">
-        The merged records haven&rsquo;t been generated yet. The coordinator generates them from the
-        uploaded records.
-      </p>
-    );
-  return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 border-b border-mint px-3 py-2 text-xs">
-        <span className="font-semibold text-pine">Merged records</span>
-        <button className="rounded border px-2" onClick={() => setPage(Math.max(1, page - 1))}>
-          ‹
-        </button>
-        <input
-          type="number"
-          min={1}
-          max={pages}
-          value={page}
-          onChange={(e) => setPage(Math.min(pages, Math.max(1, Number(e.target.value) || 1)))}
-          className="w-16 rounded border border-pine/25 px-1 py-0.5 text-center"
-        />
-        <span className="text-ink/50">/ {pages}</span>
-        <button className="rounded border px-2" onClick={() => setPage(Math.min(pages, page + 1))}>
-          ›
-        </button>
-        <Link
-          href={mmrHref(caseId, page)}
-          target="_blank"
-          className="ml-auto text-emerald hover:underline"
-        >
-          Full screen
-        </Link>
+      <div className="flex h-full flex-col">
+        <div className="flex items-center gap-2 border-b border-mint px-3 py-2 text-xs">
+          <span className="font-semibold text-pine">Merged records</span>
+          <Button variant="secondary" size="sm" onClick={() => setPage(Math.max(1, page - 1))}>
+            ‹
+          </Button>
+          <input
+            type="number"
+            min={1}
+            max={pages}
+            value={page}
+            onChange={(e) => setPage(Math.min(pages, Math.max(1, Number(e.target.value) || 1)))}
+            className="portal-input !h-8 !w-16 !px-1 text-center"
+          />
+          <span className="text-ink/50">/ {pages}</span>
+          <Button variant="secondary" size="sm" onClick={() => setPage(Math.min(pages, page + 1))}>
+            ›
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => setShowMerged(false)}>
+            Files ({records.length})
+          </Button>
+          <Link
+            href={mmrHref(caseId, page)}
+            target="_blank"
+            className="ml-auto text-emerald hover:underline"
+          >
+            Full screen
+          </Link>
+        </div>
+        {isLoading && <p className="p-4 text-sm text-ink/50">Loading records…</p>}
+        {isError && <p className="p-4 text-sm text-red-600">Could not load the merged records.</p>}
+        {url && (
+          <iframe
+            key={page}
+            title="Merged records"
+            src={`${url}#page=${page}`}
+            className="min-h-[70vh] w-full flex-1"
+          />
+        )}
       </div>
-      {isLoading && <p className="p-4 text-sm text-ink/50">Loading records…</p>}
-      {isError && <p className="p-4 text-sm text-red-600">Could not load the merged records.</p>}
-      {url && (
-        <iframe
-          key={page}
-          title="Merged records"
-          src={`${url}#page=${page}`}
-          className="min-h-[70vh] w-full flex-1"
-        />
+    );
+
+  return (
+    <div className="p-3">
+      <div className="mb-2 flex items-center justify-between px-1">
+        <span className="text-xs font-bold uppercase tracking-wide text-emerald">
+          Case files ({records.length})
+        </span>
+        {pages > 0 && (
+          <Button variant="secondary" size="sm" onClick={() => setShowMerged(true)}>
+            Merged records
+          </Button>
+        )}
+      </div>
+      {docsLoading && <p className="px-1 py-3 text-sm text-ink/50">Loading files…</p>}
+      {!docsLoading && records.length === 0 && (
+        <p className="px-1 py-3 text-sm text-ink/60">
+          No records have been uploaded to this case yet.
+        </p>
+      )}
+      <ul className="space-y-1.5">
+        {records.map((d) => (
+          <li key={d.id}>
+            <button
+              type="button"
+              onClick={() => setOpenDoc(d)}
+              className="flex w-full items-center gap-2.5 rounded-xl border border-pine/15 bg-white px-3 py-2.5 text-left transition-colors duration-fast hover:border-emerald hover:bg-mint/20"
+            >
+              <FileText size={15} className="shrink-0 text-emerald" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium text-ink">{d.fileName}</span>
+                <span className="text-xs text-ink/50">
+                  {fileSize(d.size)} · {usDate(d.createdAt)}
+                </span>
+              </span>
+              <span className="shrink-0 text-xs font-semibold text-emerald">View</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {pages === 0 && records.length > 0 && (
+        <p className="mt-3 px-1 text-xs text-ink/50">
+          Merged records not generated yet — the coordinator builds them from these files.
+        </p>
       )}
     </div>
   );
@@ -175,7 +287,7 @@ function CommentsPanel({ ws, role }: { ws: LineWorkspace; role: Role }) {
             key={c.id}
             className={`rounded-lg border p-2 text-sm ${c.resolved ? "opacity-50" : ""} ${c.internal ? "border-gold/40 bg-gold/5" : "border-pine/15"}`}
           >
-            <div className="mb-1 flex items-center gap-2 text-[11px] text-ink/50">
+            <div className="mb-1 flex items-center gap-2 text-xs text-ink/50">
               <span className="font-semibold text-pine">{names.get(c.authorId) ?? "Someone"}</span>
               {c.internal && <span className="rounded bg-gold/20 px-1 text-gold">internal</span>}
               <span>{new Date(c.createdAt).toLocaleString()}</span>
@@ -207,12 +319,12 @@ function CommentsPanel({ ws, role }: { ws: LineWorkspace; role: Role }) {
           />
           <div className="mt-1 flex items-center justify-between">
             {role !== "CLIENT" ? (
-              <label className="flex items-center gap-1.5 text-[11px] text-ink/60">
+              <label className="flex items-center gap-1.5 text-xs text-ink/60">
                 <input
                   type="checkbox"
                   checked={internal}
                   onChange={(e) => setInternal(e.target.checked)}
-                  className="accent-emerald"
+                  className="portal-checkbox"
                 />
                 Internal (hidden from the client)
               </label>
@@ -235,12 +347,10 @@ function HistoryPanel({ ws }: { ws: LineWorkspace }) {
     <div className="space-y-4 p-3 text-sm">
       {ws.revisions.length > 0 && (
         <div>
-          <h4 className="mb-1 text-xs font-bold uppercase tracking-wide text-emerald">
-            Revision requests
-          </h4>
+          <h4 className="portal-label mb-1 text-emerald">Revision requests</h4>
           {ws.revisions.map((r) => (
             <div key={r.id} className="mb-2 rounded-lg border border-gold/40 bg-gold/5 p-2">
-              <div className="text-[11px] text-ink/50">
+              <div className="text-xs text-ink/50">
                 {names.get(r.requestedById) ?? "Client"} · {new Date(r.createdAt).toLocaleString()}{" "}
                 · {r.status.toLowerCase()}
               </div>
@@ -251,12 +361,10 @@ function HistoryPanel({ ws }: { ws: LineWorkspace }) {
       )}
       {ws.reviews.length > 0 && (
         <div>
-          <h4 className="mb-1 text-xs font-bold uppercase tracking-wide text-emerald">
-            Review decisions
-          </h4>
+          <h4 className="portal-label mb-1 text-emerald">Review decisions</h4>
           {ws.reviews.map((r) => (
             <div key={r.id} className="mb-2 rounded-lg border border-pine/15 p-2">
-              <div className="text-[11px] text-ink/50">
+              <div className="text-xs text-ink/50">
                 {names.get(r.reviewerId) ?? "Reviewer"} · {new Date(r.createdAt).toLocaleString()}
               </div>
               <p
@@ -274,7 +382,7 @@ function HistoryPanel({ ws }: { ws: LineWorkspace }) {
         </div>
       )}
       <div>
-        <h4 className="mb-1 text-xs font-bold uppercase tracking-wide text-emerald">Versions</h4>
+        <h4 className="portal-label mb-1 text-emerald">Versions</h4>
         {ws.versions.length === 0 && <p className="text-ink/50">No versions yet.</p>}
         {ws.versions.map((v) => (
           <div
@@ -283,7 +391,7 @@ function HistoryPanel({ ws }: { ws: LineWorkspace }) {
           >
             <span>
               <b>v{v.version}</b>{" "}
-              <span className="text-[11px] text-ink/50">
+              <span className="text-xs text-ink/50">
                 {v.releasedAt
                   ? `released ${new Date(v.releasedAt).toLocaleDateString()}`
                   : "working draft"}
@@ -305,7 +413,7 @@ function QaPanel({ ws }: { ws: LineWorkspace }) {
       {ws.qa.map((c) => (
         <li key={c.key} className="flex items-start gap-2">
           {c.passed ? (
-            <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald" />
+            <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
           ) : c.blocking ? (
             <XCircle size={16} className="mt-0.5 shrink-0 text-red-600" />
           ) : (
@@ -484,7 +592,7 @@ export default function LineWorkspacePage() {
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className={`${card} p-5`}>
+      <div className="portal-page-header">
         <Link
           href={caseHref}
           className="mb-2 inline-flex items-center gap-1 text-xs font-semibold text-emerald hover:underline"
@@ -493,11 +601,11 @@ export default function LineWorkspacePage() {
         </Link>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="text-xl font-semibold text-pine">
+            <h1 className="portal-page-title text-pine">
               {ws.serviceName}{" "}
               <span className="text-sm font-normal text-ink/50">({def.trackerCode})</span>
             </h1>
-            <p className="mt-1 text-xs text-ink/60">
+            <p className="portal-page-subtitle mt-1 text-ink/60">
               Patient: <b>{line.case.patientName ?? "—"}</b> · DOI {usDate(line.case.dateOfInjury)}{" "}
               · Due {usDate(line.case.dueAt)}
             </p>
@@ -513,16 +621,16 @@ export default function LineWorkspacePage() {
             <div className="flex items-center gap-2">
               <LineStatusPill status={line.status} />
               {ws.deliverable && (
-                <span className="rounded-full bg-mint px-2.5 py-1 text-[11px] font-semibold text-pine">
+                <span className="rounded-full bg-mint px-2.5 py-1 text-xs font-semibold text-pine">
                   v{ws.deliverable.version} {ws.deliverable.releasedAt ? "· released" : "· draft"}
                 </span>
               )}
             </div>
             {editable && (
-              <span className="flex items-center gap-1 text-[11px] text-ink/60">
+              <span className="flex items-center gap-1 text-xs text-ink/60">
                 {saveState === "saving" && <Loader2 size={12} className="animate-spin" />}
                 {saveState === "dirty" && <Clock size={12} />}
-                {saveState === "saved" && <CheckCircle2 size={12} className="text-emerald" />}
+                {saveState === "saved" && <CheckCircle2 size={12} />}
                 {saveState === "error" && <AlertTriangle size={12} className="text-red-600" />}
                 {
                   {
@@ -537,6 +645,155 @@ export default function LineWorkspacePage() {
             )}
           </div>
         </div>
+        {/* Actions: one row, every control the same height */}
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-pine/10 pt-4 [&_button]:h-10">
+          <div className="mr-auto min-h-[2.5rem] content-center text-sm">
+            {line.status === "RETURNED" && (
+              <span className="font-semibold text-[#B5651D]">
+                Returned for changes — see History for notes.
+              </span>
+            )}
+            {line.status === "REVISION_REQUESTED" && (
+              <span className="font-semibold text-gold">
+                Client requested a revision — a new version is open.
+              </span>
+            )}
+            {progress.total > 0 && role !== "CLIENT" && (
+              <span className="ml-2 text-xs text-ink/60">
+                {progress.verified}/{progress.total} rows verified against source
+              </span>
+            )}
+            {role === "CLIENT" && !ws.deliverable && (
+              <span className="text-ink/60">This service hasn&rsquo;t been released yet.</span>
+            )}
+          </div>
+
+          {editable && (
+            <Button
+              size="md"
+              variant="secondary"
+              disabled={saveState === "saving"}
+              onClick={() => (dirtyRef.current ? void flush() : setSaveState("saved"))}
+              title="Save now (changes also save automatically)"
+            >
+              <Save size={14} /> {saveState === "saving" ? "Saving…" : "Save"}
+            </Button>
+          )}
+
+          {/* Producer */}
+          {role !== "CLIENT" && line.status === "NOT_STARTED" && isProducer && (
+            <Button
+              size="md"
+              disabled={act.isPending}
+              onClick={() => act.mutate(() => acknowledgeLine(lineId))}
+            >
+              <BadgeCheck size={14} /> Acknowledge &amp; start
+            </Button>
+          )}
+          {role !== "CLIENT" &&
+            ["IN_PRODUCTION", "RETURNED", "REVISION_REQUESTED", "NEEDS_UPDATE"].includes(
+              line.status,
+            ) &&
+            isProducer && (
+              <Button
+                size="md"
+                disabled={act.isPending}
+                onClick={() => act.mutate(() => submitLine(lineId))}
+              >
+                <Send size={14} /> Submit for MD review
+              </Button>
+            )}
+
+          {/* Reviewer */}
+          {role !== "CLIENT" && line.status === "UNDER_REVIEW" && isReviewer && (
+            <>
+              <Button
+                variant="secondary"
+                size="md"
+                disabled={act.isPending}
+                onClick={() => {
+                  const notes = ask("What should the producer fix?");
+                  if (notes) act.mutate(() => reviewLine(lineId, "RETURN", notes));
+                }}
+              >
+                <RotateCcw size={14} /> Return to producer
+              </Button>
+              <Button
+                size="md"
+                disabled={act.isPending}
+                onClick={() =>
+                  act.mutate(() =>
+                    reviewLine(
+                      lineId,
+                      "PASS",
+                      progress.total && progress.verified < progress.total
+                        ? `Passed with ${progress.verified}/${progress.total} rows verified.`
+                        : undefined,
+                    ),
+                  )
+                }
+              >
+                <ShieldCheck size={14} /> Pass to final audit
+              </Button>
+            </>
+          )}
+
+          {/* Auditor */}
+          {role !== "CLIENT" && line.status === "FINAL_AUDIT" && isAuditor && (
+            <>
+              <label className="flex items-center gap-1.5 text-xs text-ink/70">
+                <input
+                  type="checkbox"
+                  checked={readThrough}
+                  onChange={(e) => setReadThrough(e.target.checked)}
+                  className="portal-checkbox"
+                />
+                I read through the final version
+              </label>
+              <Button
+                variant="secondary"
+                size="md"
+                disabled={act.isPending}
+                onClick={() => {
+                  const notes = ask("Why is this being returned?");
+                  if (notes) act.mutate(() => auditLine(lineId, "RETURN", readThrough, notes));
+                }}
+              >
+                <RotateCcw size={14} /> Return
+              </Button>
+              <Button
+                size="md"
+                disabled={act.isPending || !readThrough || blockingQa > 0}
+                title={blockingQa ? "Fix the failing QA checks first" : undefined}
+                onClick={() => act.mutate(() => auditLine(lineId, "RELEASE", readThrough))}
+              >
+                <PackageCheck size={14} /> Release to client
+              </Button>
+            </>
+          )}
+
+          {/* Client */}
+          {role === "CLIENT" && line.status === "RELEASED" && (
+            <Button
+              variant="secondary"
+              size="md"
+              disabled={act.isPending}
+              onClick={() => {
+                const text = ask("Describe the changes you need (which rows, what's wrong):");
+                if (text) act.mutate(() => requestRevision(lineId, text));
+              }}
+            >
+              <RotateCcw size={14} /> Request revision
+            </Button>
+          )}
+          {ws.deliverable && line.service !== "MMR" && (
+            <DownloadButtons lineId={lineId} formats={ws.formats} />
+          )}
+          {line.service === "MMR" && line.case.mmrPageCount > 0 && (
+            <DownloadButtons lineId={lineId} formats={["PDF"]} />
+          )}
+          {actionError && <p className="w-full text-xs text-red-600">{actionError}</p>}
+        </div>
         {role !== "CLIENT" && (
           <div className="mt-5 overflow-x-auto">
             <div className="min-w-[480px]">
@@ -544,156 +801,6 @@ export default function LineWorkspacePage() {
             </div>
           </div>
         )}
-      </div>
-
-      {/* Action bar */}
-      <div className={`${card} sticky top-0 z-20 flex flex-wrap items-center gap-3 p-4`}>
-        <div className="mr-auto text-sm">
-          {line.status === "RETURNED" && (
-            <span className="font-semibold text-[#B5651D]">
-              Returned for changes — see History for notes.
-            </span>
-          )}
-          {line.status === "REVISION_REQUESTED" && (
-            <span className="font-semibold text-gold">
-              Client requested a revision — a new version is open.
-            </span>
-          )}
-          {progress.total > 0 && role !== "CLIENT" && (
-            <span className="ml-2 text-xs text-ink/60">
-              {progress.verified}/{progress.total} rows verified against source
-            </span>
-          )}
-          {role === "CLIENT" && !ws.deliverable && (
-            <span className="text-ink/60">This service hasn&rsquo;t been released yet.</span>
-          )}
-        </div>
-
-        {editable && (
-          <Button
-            size="md"
-            variant="secondary"
-            disabled={saveState === "saving"}
-            onClick={() => (dirtyRef.current ? void flush() : setSaveState("saved"))}
-            title="Save now (changes also save automatically)"
-          >
-            <Save size={14} /> {saveState === "saving" ? "Saving…" : "Save"}
-          </Button>
-        )}
-
-        {/* Producer */}
-        {role !== "CLIENT" && line.status === "NOT_STARTED" && isProducer && (
-          <Button
-            size="md"
-            disabled={act.isPending}
-            onClick={() => act.mutate(() => acknowledgeLine(lineId))}
-          >
-            <BadgeCheck size={14} /> Acknowledge &amp; start
-          </Button>
-        )}
-        {role !== "CLIENT" &&
-          ["IN_PRODUCTION", "RETURNED", "REVISION_REQUESTED", "NEEDS_UPDATE"].includes(
-            line.status,
-          ) &&
-          isProducer && (
-            <Button
-              size="md"
-              disabled={act.isPending}
-              onClick={() => act.mutate(() => submitLine(lineId))}
-            >
-              <Send size={14} /> Submit for MD review
-            </Button>
-          )}
-
-        {/* Reviewer */}
-        {role !== "CLIENT" && line.status === "UNDER_REVIEW" && isReviewer && (
-          <>
-            <Button
-              variant="secondary"
-              size="md"
-              disabled={act.isPending}
-              onClick={() => {
-                const notes = ask("What should the producer fix?");
-                if (notes) act.mutate(() => reviewLine(lineId, "RETURN", notes));
-              }}
-            >
-              <RotateCcw size={14} /> Return to producer
-            </Button>
-            <Button
-              size="md"
-              disabled={act.isPending}
-              onClick={() =>
-                act.mutate(() =>
-                  reviewLine(
-                    lineId,
-                    "PASS",
-                    progress.total && progress.verified < progress.total
-                      ? `Passed with ${progress.verified}/${progress.total} rows verified.`
-                      : undefined,
-                  ),
-                )
-              }
-            >
-              <ShieldCheck size={14} /> Pass to final audit
-            </Button>
-          </>
-        )}
-
-        {/* Auditor */}
-        {role !== "CLIENT" && line.status === "FINAL_AUDIT" && isAuditor && (
-          <>
-            <label className="flex items-center gap-1.5 text-xs text-ink/70">
-              <input
-                type="checkbox"
-                checked={readThrough}
-                onChange={(e) => setReadThrough(e.target.checked)}
-                className="accent-emerald"
-              />
-              I read through the final version
-            </label>
-            <Button
-              variant="secondary"
-              size="md"
-              disabled={act.isPending}
-              onClick={() => {
-                const notes = ask("Why is this being returned?");
-                if (notes) act.mutate(() => auditLine(lineId, "RETURN", readThrough, notes));
-              }}
-            >
-              <RotateCcw size={14} /> Return
-            </Button>
-            <Button
-              size="md"
-              disabled={act.isPending || !readThrough || blockingQa > 0}
-              title={blockingQa ? "Fix the failing QA checks first" : undefined}
-              onClick={() => act.mutate(() => auditLine(lineId, "RELEASE", readThrough))}
-            >
-              <PackageCheck size={14} /> Release to client
-            </Button>
-          </>
-        )}
-
-        {/* Client */}
-        {role === "CLIENT" && line.status === "RELEASED" && (
-          <Button
-            variant="secondary"
-            size="md"
-            disabled={act.isPending}
-            onClick={() => {
-              const text = ask("Describe the changes you need (which rows, what's wrong):");
-              if (text) act.mutate(() => requestRevision(lineId, text));
-            }}
-          >
-            <RotateCcw size={14} /> Request revision
-          </Button>
-        )}
-        {ws.deliverable && line.service !== "MMR" && (
-          <DownloadButtons lineId={lineId} formats={ws.formats} />
-        )}
-        {line.service === "MMR" && line.case.mmrPageCount > 0 && (
-          <DownloadButtons lineId={lineId} formats={["PDF"]} />
-        )}
-        {actionError && <p className="w-full text-xs text-red-600">{actionError}</p>}
       </div>
 
       {/* Body */}
@@ -711,7 +818,7 @@ export default function LineWorkspacePage() {
           {line.service === "MMR" && (
             <div className="space-y-2 text-sm text-ink/70">
               <p className="flex items-center gap-2">
-                <FileText size={16} className="text-emerald" />
+                <FileText size={16} />
                 {line.case.mmrPageCount
                   ? `Merged records generated: ${line.case.mmrPageCount} stamped pages (${usDate(line.case.mmrGeneratedAt)}).`
                   : "The coordinator generates the merged records from the case page."}
@@ -721,25 +828,32 @@ export default function LineWorkspacePage() {
           )}
           {content && (
             <div className="-mt-2 flex flex-wrap items-center gap-2 border-b border-mint pb-3">
-              <div className="flex overflow-hidden rounded-lg border border-pine/20 text-xs font-semibold">
-                <button
-                  type="button"
-                  onClick={() => setView("edit")}
-                  className={`flex items-center gap-1 px-3 py-1.5 ${view === "edit" ? "bg-pine text-white" : "bg-white text-pine hover:bg-mint"}`}
-                >
-                  <PencilLine size={13} /> {editable ? "Edit" : "Structured"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void flush();
-                    setView("word");
-                  }}
-                  className={`flex items-center gap-1 px-3 py-1.5 ${view === "word" ? "bg-pine text-white" : "bg-white text-pine hover:bg-mint"}`}
-                >
-                  <FileType2 size={13} /> Word view
-                </button>
-              </div>
+              <SegmentedControl
+                aria-label="View"
+                value={view}
+                onChange={(v) => {
+                  if (v === "word") void flush();
+                  setView(v);
+                }}
+                options={[
+                  {
+                    value: "edit",
+                    label: (
+                      <>
+                        <PencilLine size={13} /> {editable ? "Edit" : "Structured"}
+                      </>
+                    ),
+                  },
+                  {
+                    value: "word",
+                    label: (
+                      <>
+                        <FileType2 size={13} /> Word view
+                      </>
+                    ),
+                  },
+                ]}
+              />
               {editable && PREFILL_SERVICES.has(line.service) && (
                 <Button
                   variant="secondary"
@@ -752,7 +866,7 @@ export default function LineWorkspacePage() {
                 </Button>
               )}
               {ws.formats.includes("DOCX") && (
-                <span className="ml-auto text-[11px] text-ink/50">
+                <span className="ml-auto text-xs text-ink/50">
                   Download as Word from the bar above
                 </span>
               )}
@@ -780,7 +894,12 @@ export default function LineWorkspacePage() {
           )}
           {content && view === "edit" && (
             <>
-              {line.service === "MC" || line.service === "MC_CS" ? (
+              {line.service === "NS" ? (
+                <NarrativePageHead
+                  patient={line.case.patientName?.trim() || line.case.matterName}
+                  dob={line.case.patientDob ? usDate(line.case.patientDob) : null}
+                />
+              ) : line.service === "MC" || line.service === "MC_CS" ? (
                 <ChronologyPageHead
                   patient={line.case.patientName?.trim() || line.case.matterName}
                   dob={line.case.patientDob ? usDate(line.case.patientDob) : null}
@@ -788,7 +907,7 @@ export default function LineWorkspacePage() {
                 />
               ) : (
                 <div className="border-b border-mint pb-4 text-center">
-                  <h2 className="text-lg font-bold text-pine">{content.title}</h2>
+                  <h2 className="portal-section-title text-pine">{content.title}</h2>
                   {content.confidential && (
                     <p className="text-xs italic text-ink/60">
                       Confidential and privileged information
@@ -801,6 +920,7 @@ export default function LineWorkspacePage() {
                 <SectionEditor
                   key={s.id}
                   section={s}
+                  narrative={line.service === "NS"}
                   editable={editable}
                   guideline={guidelineProps(
                     content.sections,

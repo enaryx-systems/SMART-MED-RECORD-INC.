@@ -1,10 +1,12 @@
 "use client";
 
-import { Download, Eye, FileSpreadsheet, Pencil, Trash2 } from "lucide-react";
+import { BadgeCheck, Download, Eye, FileSpreadsheet, Pencil, Trash2 } from "lucide-react";
+import { RowMenu, type MenuItem } from "@/components/portal/row-menu";
 import type { Invoice, SortDir } from "@/lib/types/portal";
 import { DataTable, type DataTableColumn } from "@/components/portal/data-table";
 import { downloadInvoicePdf } from "@/lib/api/client";
 import { downloadInvoiceExcel } from "@/lib/utils/invoice-excel";
+import { Tag } from "@/components/portal/tag";
 
 function formatAmount(cents: number) {
   return (cents / 100).toLocaleString(undefined, { style: "currency", currency: "USD" });
@@ -99,78 +101,39 @@ export function InvoiceTable({
       onSortChange={onSortChange}
       isLoading={isLoading}
       emptyLabel="No invoices yet."
-      renderActions={(invoice) => (
-        <>
-          <button
-            type="button"
-            onClick={() => onView(invoice)}
-            className="rounded-full p-1.5 text-ink/50 transition-colors duration-fast hover:bg-mint/60 hover:text-emerald"
-            aria-label="View invoice"
-          >
-            <Eye size={15} />
-          </button>
-          <button
-            type="button"
-            onClick={() => downloadInvoicePdf(invoice)}
-            className="rounded-full p-1.5 text-ink/50 transition-colors duration-fast hover:bg-mint/60 hover:text-emerald"
-            aria-label="Download invoice as PDF"
-            title="Download PDF"
-          >
-            <Download size={15} />
-          </button>
-          <button
-            type="button"
-            onClick={() => downloadInvoiceExcel(invoice)}
-            className="rounded-full p-1.5 text-ink/50 transition-colors duration-fast hover:bg-mint/60 hover:text-emerald"
-            aria-label="Download invoice as Excel"
-            title="Download Excel"
-          >
-            <FileSpreadsheet size={15} />
-          </button>
-          {canManage && invoice.status === "PENDING" && (
-            <button
-              type="button"
-              onClick={() => onView(invoice, true)}
-              className="rounded-full p-1.5 text-ink/50 transition-colors duration-fast hover:bg-mint/60 hover:text-emerald"
-              aria-label="Edit invoice"
-            >
-              <Pencil size={15} />
-            </button>
-          )}
-          {canManage && invoice.status === "PENDING" && onMarkPaid && (
-            <button
-              type="button"
-              onClick={() => onMarkPaid(invoice.id)}
-              disabled={markingId === invoice.id}
-              className="rounded-lg border border-pine/30 px-2.5 py-1 text-xs font-semibold text-pine transition-colors duration-fast hover:bg-mint/60 disabled:opacity-60"
-            >
-              {markingId === invoice.id ? "…" : "Mark paid"}
-            </button>
-          )}
-          {canManage && invoice.status === "PENDING" && onDelete && (
-            <button
-              type="button"
-              onClick={() => onDelete(invoice)}
-              className="rounded-full p-1.5 text-ink/50 transition-colors duration-fast hover:bg-red-50 hover:text-red-600"
-              aria-label="Delete invoice"
-            >
-              <Trash2 size={15} />
-            </button>
-          )}
-        </>
-      )}
+      renderActions={(invoice) => {
+        const pending = canManage && invoice.status === "PENDING";
+        const items: MenuItem[] = [
+          { label: "View invoice", icon: Eye, onClick: () => onView(invoice) },
+          { label: "Download PDF", icon: Download, onClick: () => downloadInvoicePdf(invoice) },
+          {
+            label: "Download Excel",
+            icon: FileSpreadsheet,
+            onClick: () => downloadInvoiceExcel(invoice),
+          },
+        ];
+        if (pending)
+          items.push({ label: "Edit invoice", icon: Pencil, onClick: () => onView(invoice, true) });
+        if (pending && onMarkPaid)
+          items.push({
+            label: markingId === invoice.id ? "Marking paid…" : "Mark paid",
+            icon: BadgeCheck,
+            disabled: markingId === invoice.id,
+            onClick: () => onMarkPaid(invoice.id),
+          });
+        if (pending && onDelete)
+          items.push({
+            label: "Delete invoice",
+            icon: Trash2,
+            danger: true,
+            onClick: () => onDelete(invoice),
+          });
+        return <RowMenu label={`invoice ${invoice.number}`} items={items} />;
+      }}
     />
   );
 }
 
 function StatusPillForInvoice({ status }: { status: "PENDING" | "PAID" }) {
-  return (
-    <span
-      className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs font-bold ${
-        status === "PAID" ? "bg-mint text-emerald" : "bg-gold/15 text-gold"
-      }`}
-    >
-      {status === "PAID" ? "Paid" : "Pending"}
-    </span>
-  );
+  return status === "PAID" ? <Tag color="#00856F">Paid</Tag> : <Tag color="#B78A3D">Pending</Tag>;
 }

@@ -31,16 +31,135 @@ a {
 }
 
 /*
- * The portal (authenticated app) uses a geometric sans (Poppins, loaded via
- * next/font in app/portal/layout.tsx) to match the logo's tracked-out caps
- * wordmark, instead of the marketing site's serif headings above — scoped to
- * .portal-shell so it never touches app/(website)/.
+ * The portal (authenticated app) uses Onest (loaded via next/font in
+ * app/portal/layout.tsx) for everything — body text and headings — instead of
+ * the marketing site's serif headings above. Scoped to .portal-shell so it
+ * never touches app/(website)/. Weights come from the role classes below, not
+ * from a tag selector, so a heading's class always wins.
  */
+.portal-shell {
+  font-family: var(--font-portal), Arial, Helvetica, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
 .portal-shell h1,
 .portal-shell h2,
 .portal-shell h3 {
-  font-family: var(--font-portal-heading), Arial, Helvetica, sans-serif;
-  font-weight: 600;
+  font-family: inherit;
+}
+/*
+ * Every icon in the portal (lucide adds the .lucide class) is the brand icon
+ * colour, unless it carries its own text-* colour class. Icons keep their
+ * parent's colour where that colour means something: on solid buttons/chips
+ * (white), and on danger / warning items (red, orange, amber, gold).
+ */
+.portal-shell .lucide:not([class*="text-"]),
+.portal-modal-root .lucide:not([class*="text-"]),
+.portal-body > .portal-popover .lucide:not([class*="text-"]),
+.portal-body > [role="menu"] .lucide:not([class*="text-"]) {
+  color: theme("colors.icon");
+}
+:is(.portal-shell, .portal-modal-root, .portal-body)
+  :is(
+    [class*="text-white"],
+    [class*="text-red"],
+    [class*="hover:text-red"]:hover,
+    [class*="text-orange"],
+    [class*="text-amber"],
+    [class*="text-gold"]
+  )
+  .lucide:not([class*="text-"]) {
+  color: inherit;
+}
+
+/* Popovers portalled into <body> (row menus) while the portal is mounted. */
+.portal-body > .portal-popover,
+.portal-body > [role="menu"] {
+  font-family: var(--font-portal), Arial, Helvetica, sans-serif;
+}
+
+/*
+ * Portal typography roles — one place for size + weight so every page reads
+ * the same. Colour and spacing stay on the element (text-pine, mb-4, …).
+ *   page title      24px → 30px (md+), regular        (h1 on every page)
+ *   page subtitle   14px, snug
+ *   section title   20px semibold                      (card / widget / modal headings)
+ *   card title      16px semibold                      (sub-headings inside a card)
+ *   label           12px semibold caps                 (small eyebrow labels)
+ *   table head      12px medium                        (th rows)
+ *   stat            30px, tight tracking               (big numbers)
+ */
+@layer components {
+  .portal-page-title {
+    @apply text-h5 font-normal md:text-h4;
+  }
+  .portal-page-subtitle {
+    @apply text-sm leading-snug !text-ink/70;
+  }
+  .portal-section-title {
+    @apply text-h6 font-semibold;
+  }
+  .portal-card-title {
+    @apply text-base font-semibold;
+  }
+  .portal-label {
+    @apply text-xs font-semibold uppercase tracking-wide;
+  }
+  .portal-table-head {
+    @apply whitespace-nowrap text-left text-xs font-medium;
+  }
+  .portal-stat {
+    @apply text-h4 tracking-tight;
+  }
+
+  /* ---- Surfaces ---------------------------------------------------------- */
+  /* Every white card in the portal (widgets, form sections, tables). */
+  .portal-card {
+    @apply rounded-2xl border border-pine/10 bg-white shadow-panel;
+  }
+  /* Page title block: a light, translucent card at the top of every page. */
+  .portal-page-header {
+    @apply rounded-2xl border border-white/80 bg-white/55 px-5 py-5 shadow-panel backdrop-blur-sm sm:px-6;
+  }
+  /* Standard inner padding for a card. */
+  .portal-card-pad {
+    @apply p-5;
+  }
+  /* Dropdown menus, popovers, filter panels. */
+  .portal-popover {
+    @apply rounded-xl border border-pine/20 bg-white shadow-float;
+  }
+  .portal-modal {
+    @apply w-full rounded-2xl border border-pine/20 bg-white p-6 shadow-modal;
+  }
+
+  /* ---- Form controls: one height (36px), one border, one focus ring ------ */
+  .portal-input {
+    @apply h-9 w-full rounded-lg border border-pine/30 bg-white px-3 text-sm text-ink outline-none transition-colors duration-fast placeholder:text-ink/40 focus:border-emerald focus:ring-2 focus:ring-emerald/15 disabled:cursor-not-allowed disabled:bg-mint/20 disabled:text-ink/40;
+  }
+  .portal-textarea {
+    @apply block w-full rounded-lg border border-pine/30 bg-white px-3 py-[7px] text-sm text-ink outline-none transition-colors duration-fast placeholder:text-ink/40 focus:border-emerald focus:ring-2 focus:ring-emerald/15 disabled:cursor-not-allowed disabled:bg-mint/20 disabled:text-ink/40;
+  }
+  .portal-field-label {
+    @apply mb-1 block text-sm font-medium text-ink;
+  }
+  .portal-field-hint {
+    @apply mt-1 text-xs text-ink/50;
+  }
+  .portal-field-error {
+    @apply mt-1 text-xs text-red-600;
+  }
+  .portal-checkbox {
+    @apply h-4 w-4 shrink-0 rounded border-pine/40 accent-emerald;
+  }
+
+  /* ---- Tables -------------------------------------------------------------- */
+  .portal-th {
+    @apply whitespace-nowrap px-4 py-3 text-left text-xs font-semibold tracking-wide text-pine/80;
+  }
+  .portal-td {
+    @apply px-4 py-3 text-sm text-ink/90;
+  }
 }
 
 /*
@@ -53,5 +172,19 @@ a {
   -ms-overflow-style: none;
 }
 .no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/*
+ * The portal hides every scrollbar track (tables, step strips, panels).
+ * Regions still scroll — wheel, trackpad, touch, keyboard, shift+wheel.
+ */
+.portal-shell *,
+.portal-body > .portal-popover {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.portal-shell *::-webkit-scrollbar,
+.portal-body > .portal-popover::-webkit-scrollbar {
   display: none;
 }

@@ -22,7 +22,9 @@ import {
   type Section,
 } from "@/lib/types/deliverable";
 import { EventsEditor } from "@/components/portal/workspace/events-editor";
+import { FormTableEditor } from "@/components/portal/workspace/form-table-editor";
 import { GuidelineBox } from "@/components/portal/workspace/chronology-header";
+import { Button, IconButton } from "@/components/portal/button";
 
 // Editors for each section kind of a deliverable. Structure (columns, fixed
 // rows, template text) is locked; staff fill values, PDF REFs, comments, and
@@ -32,13 +34,14 @@ export interface EditorProps<S extends Section = Section> {
   /** Chronology only: General Instructions shown inside the guideline box. */
   guideline?: { generalLines: string[]; emphasis: { text: string; underline?: boolean }[] };
   section: S;
+  /** Narrative Summary: section headings styled as in the firm's template. */
+  narrative?: boolean;
   editable: boolean;
   onChange: (next: S) => void;
   onOpenPage: (page: number) => void;
 }
 
-const INPUT =
-  "w-full rounded-md border border-pine/20 bg-white px-2 py-1.5 text-sm text-ink outline-none focus:border-emerald focus:ring-2 focus:ring-emerald/10 disabled:bg-transparent disabled:border-transparent";
+const INPUT = "portal-textarea disabled:!border-transparent disabled:!bg-transparent";
 
 function move<T>(list: T[], i: number, dir: -1 | 1) {
   const j = i + dir;
@@ -109,14 +112,13 @@ function PdfRefInput({
         className={`${INPUT} w-24 text-[#000099]`}
       />
       {pages.length > 0 && (
-        <button
-          type="button"
-          title={`Open page ${pages[0]} of the merged records`}
+        <IconButton
+          label={`Open page ${pages[0]} of the merged records`}
+          className="text-emerald"
           onClick={() => onOpenPage(pages[0])}
-          className="rounded p-1 text-emerald hover:bg-mint"
         >
           <FileSearch size={14} />
-        </button>
+        </IconButton>
       )}
     </div>
   );
@@ -143,54 +145,38 @@ function RowTools({
 }) {
   return (
     <div className="flex items-center gap-0.5">
-      <button
-        type="button"
+      <IconButton
         disabled={!editable}
-        title={verified ? "Verified against source" : "Mark verified against source"}
+        label={verified ? "Verified against source" : "Mark verified against source"}
         onClick={onVerify}
-        className={`rounded p-1 ${verified ? "text-emerald" : "text-ink/30 hover:text-emerald"}`}
+        className={verified ? "!text-emerald" : "hover:!text-emerald"}
       >
         {verified ? <CheckCircle2 size={15} /> : <Circle size={15} />}
-      </button>
+      </IconButton>
       {editable && (
         <>
-          <button
-            type="button"
-            title="Add / edit red-italic comment"
+          <IconButton
+            label="Add / edit red-italic comment"
             onClick={onComment}
-            className={`rounded p-1 ${hasComment ? "text-red-600" : "text-ink/30 hover:text-red-600"}`}
+            tone="danger"
+            className={hasComment ? "!text-red-600" : ""}
           >
             <MessageSquareWarning size={15} />
-          </button>
+          </IconButton>
           {onUp && (
-            <button
-              type="button"
-              title="Move up"
-              onClick={onUp}
-              className="rounded p-1 text-ink/30 hover:text-pine"
-            >
+            <IconButton label="Move up" onClick={onUp}>
               <ArrowUp size={14} />
-            </button>
+            </IconButton>
           )}
           {onDown && (
-            <button
-              type="button"
-              title="Move down"
-              onClick={onDown}
-              className="rounded p-1 text-ink/30 hover:text-pine"
-            >
+            <IconButton label="Move down" onClick={onDown}>
               <ArrowDown size={14} />
-            </button>
+            </IconButton>
           )}
           {onDelete && (
-            <button
-              type="button"
-              title="Delete"
-              onClick={onDelete}
-              className="rounded p-1 text-ink/30 hover:text-red-600"
-            >
+            <IconButton tone="danger" label="Delete" onClick={onDelete}>
               <Trash2 size={14} />
-            </button>
+            </IconButton>
           )}
         </>
       )}
@@ -237,9 +223,9 @@ function StaticEditor({ section, guideline }: EditorProps<Extract<Section, { kin
   }
   return (
     <div className="rounded-xl border border-dashed border-pine/25 bg-mint/20 p-4">
-      {section.title && <h4 className="mb-2 text-sm font-bold text-pine">{section.title}</h4>}
+      {section.title && <h4 className="portal-card-title mb-2 text-pine">{section.title}</h4>}
       <p className="whitespace-pre-wrap text-xs leading-relaxed text-ink/70">{section.text}</p>
-      <p className="mt-2 text-[10px] uppercase tracking-wide text-ink/40">Standard template text</p>
+      <p className="mt-2 text-2xs uppercase tracking-wide text-ink/40">Standard template text</p>
     </div>
   );
 }
@@ -261,7 +247,7 @@ function FieldsEditor({
           <span className="mb-1 flex items-center gap-2 text-xs font-semibold text-ink/70">
             {f.label}
             {f.humanInput && (
-              <span className="rounded bg-gold/15 px-1.5 py-0.5 text-[10px] font-bold text-gold">
+              <span className="rounded bg-gold/15 px-1.5 py-0.5 text-2xs font-bold text-gold">
                 Human input — never AI
               </span>
             )}
@@ -282,12 +268,12 @@ function FieldsEditor({
             />
           )}
           {f.humanInput && editable && !f.value.trim() && (
-            <span className="mt-1 flex items-center gap-1.5 text-[11px] text-ink/60">
+            <span className="mt-1 flex items-center gap-1.5 text-xs text-ink/60">
               <input
                 type="checkbox"
                 checked={!!f.blankOk}
                 onChange={(e) => set(i, { blankOk: e.target.checked })}
-                className="accent-emerald"
+                className="portal-checkbox"
               />
               Leave blank deliberately
             </span>
@@ -339,7 +325,7 @@ function ParagraphsEditor({
             </div>
           </div>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-[11px] text-ink/50">
+            <div className="flex items-center gap-2 text-xs text-ink/50">
               <span>
                 {section.kind === "paragraphs" ? (section.refLabel ?? "PDF REF") : "PDF REF"}
               </span>
@@ -364,13 +350,14 @@ function ParagraphsEditor({
         </div>
       ))}
       {editable && (
-        <button
-          type="button"
+        <Button
+          variant="dashed"
+          size="sm"
+
           onClick={() => set([...items, { id: newId("p"), text: "", pageRefs: [] }])}
-          className="inline-flex items-center gap-1 rounded-lg border-2 border-dashed border-pine/25 px-3 py-1.5 text-xs font-semibold text-pine hover:bg-mint/40"
         >
           <Plus size={13} /> {isList ? "Add item" : "Add paragraph"}
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -399,7 +386,7 @@ function TableEditor({
       <div className="overflow-x-auto rounded-xl border border-pine/20">
         <table className="w-full border-collapse text-sm">
           <thead>
-            <tr className="bg-[#BDD6EE] text-left text-[11px] font-bold uppercase tracking-wide text-ink">
+            <tr className="bg-[#BDD6EE] text-left text-xs font-bold uppercase tracking-wide text-ink">
               {section.serial && <th className="w-10 border-b border-pine/20 px-2 py-2">S.NO</th>}
               {section.columns.map((c) => (
                 <th
@@ -543,23 +530,25 @@ function TableEditor({
       </div>
       {editable && !fixed && (
         <div className="mt-2 flex flex-wrap gap-2">
-          <button
-            type="button"
+          <Button
+            variant="dashed"
+            size="sm"
+
             onClick={() => set([...rows, { id: newId("r"), cells: {}, pageRefs: [] }])}
-            className="inline-flex items-center gap-1 rounded-lg border-2 border-dashed border-pine/25 px-3 py-1.5 text-xs font-semibold text-pine hover:bg-mint/40"
           >
             <Plus size={13} /> Add row
-          </button>
+          </Button>
           {hasBanners && (
-            <button
-              type="button"
+            <Button
+              variant="dashed"
+              size="sm"
+
               onClick={() =>
                 set([...rows, { id: newId("b"), cells: {}, pageRefs: [], banner: "" }])
               }
-              className="inline-flex items-center gap-1 rounded-lg border-2 border-dashed border-pine/25 px-3 py-1.5 text-xs font-semibold text-pine hover:bg-mint/40"
             >
               <Rows3 size={13} /> Add banner row
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -583,13 +572,30 @@ export function SectionEditor(props: EditorProps) {
       body = <ParagraphsEditor {...(props as EditorProps<typeof section>)} />;
       break;
     case "table":
-      body = <TableEditor {...(props as EditorProps<typeof section>)} />;
+      // Free tables take the form + table layout; the chronology's visit table and
+      // fixed-row tables (Injury Report) keep their inline editors.
+      body =
+        section.fixedRows || section.id === "detailed" ? (
+          <TableEditor {...(props as EditorProps<typeof section>)} />
+        ) : (
+          <FormTableEditor
+            section={section}
+            editable={props.editable}
+            onChange={props.onChange as (s: typeof section) => void}
+            onOpenPage={props.onOpenPage}
+          />
+        );
       break;
   }
   return (
     <section id={`sec-${section.id}`} className="scroll-mt-24">
-      {title && section.kind !== "static" && (
-        <h3 className="mb-3 text-base font-bold text-pine">{title}</h3>
+      {title && section.kind !== "static" && props.narrative ? (
+        <h3 className="mb-3 text-center font-[Times_New_Roman,Times,serif] text-base font-bold italic text-black underline">
+          <span className={section.id === "post" ? "bg-[#FFFF00]" : ""}>{title}</span>
+        </h3>
+      ) : (
+        title &&
+        section.kind !== "static" && <h3 className="portal-card-title mb-3 text-pine">{title}</h3>
       )}
       {body}
     </section>

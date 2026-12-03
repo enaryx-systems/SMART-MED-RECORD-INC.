@@ -209,8 +209,9 @@ async function main() {
     DRAFT: 2,
     RECORDS_REQUESTED: 1,
     RECORDS_RECEIVED: 3,
-    AWAITING_APPROVAL: 2,
-    APPROVED_ASSIGNED: 2,
+    // No client approval step any more: legacy statuses aren't seeded.
+    AWAITING_APPROVAL: 0,
+    APPROVED_ASSIGNED: 0,
     IN_PROCESSING: 3,
     UNDER_REVIEW: 2,
     FINAL_AUDIT: 2,

@@ -4,27 +4,101 @@ interface Bar {
   color: string;
 }
 
-export function BarChart({ bars }: { bars: Bar[] }) {
-  const max = Math.max(1, ...bars.map((b) => b.value));
+/** Round the axis maximum up to a clean number (1, 2, 5 × 10ⁿ steps). */
+function niceAxis(max: number, ticks = 4) {
+  if (max <= 0) return { top: ticks, step: 1 };
+  const raw = max / ticks;
+  const pow = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map((m) => m * pow).find((s) => s >= raw) ?? 10 * pow;
+  return { top: Math.ceil(max / step) * step, step };
+}
+
+/**
+ * Column chart in an analytics style: light horizontal gridlines with a
+ * y-axis scale, a baseline, slim square-topped columns, and a tooltip-style
+ * value on hover. No background "tracks".
+ */
+export function BarChart({
+  bars,
+  height = 220,
+  multicolor = false,
+}: {
+  bars: Bar[];
+  height?: number;
+  /** Colour each column by its own `color`; default is one calm brand tone. */
+  multicolor?: boolean;
+}) {
+  const max = Math.max(0, ...bars.map((b) => b.value));
+  const { top, step } = niceAxis(max);
+  const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => top - i * step);
 
   return (
-    <div className="flex h-56 items-end gap-4 sm:gap-6">
-      {bars.map((b) => (
-        <div key={b.label} className="flex flex-1 flex-col items-center gap-2">
-          <span className="text-sm font-semibold text-pine">{b.value}</span>
-          <div className="flex h-40 w-full items-end rounded-lg bg-mint/50">
-            <div
-              className="w-full rounded-lg transition-[height] duration-slow"
-              style={{
-                height: `${(b.value / max) * 100}%`,
-                backgroundColor: b.color,
-                minHeight: b.value > 0 ? "6px" : 0,
-              }}
-            />
-          </div>
-          <span className="text-center text-xs text-ink/60">{b.label}</span>
+    <div className="w-full">
+      <div className="flex" style={{ height }}>
+        {/* y-axis */}
+        <div className="relative w-8 shrink-0">
+          {ticks.map((t) => (
+            <span
+              key={t}
+              className="absolute right-2 -translate-y-1/2 text-2xs tabular-nums text-ink/40"
+              style={{ top: `${((top - t) / top) * 100}%` }}
+            >
+              {t}
+            </span>
+          ))}
         </div>
-      ))}
+        {/* plot */}
+        <div className="relative flex-1 border-b border-pine/20">
+          {ticks.map((t) => (
+            <div
+              key={t}
+              className="absolute inset-x-0 border-t border-dashed border-pine/10"
+              style={{ top: `${((top - t) / top) * 100}%` }}
+            />
+          ))}
+          <div className="absolute inset-0 flex items-end gap-1 px-1 sm:gap-2">
+            {bars.map((b) => {
+              const pct = top ? (b.value / top) * 100 : 0;
+              return (
+                <div
+                  key={b.label}
+                  className="group relative flex h-full flex-1 items-end justify-center"
+                >
+                  <div
+                    className="relative w-full max-w-[26px] rounded-t-[3px] transition-[height,opacity] duration-slow group-hover:opacity-80"
+                    style={{
+                      height: `${pct}%`,
+                      backgroundColor: multicolor ? b.color : "#2F7A69",
+                      minHeight: b.value > 0 ? 3 : 0,
+                    }}
+                  >
+                    {b.value > 0 && (
+                      <span className="absolute -top-5 left-1/2 -translate-x-1/2 text-2xs font-medium tabular-nums text-ink/60">
+                        {b.value}
+                      </span>
+                    )}
+                  </div>
+                  <span className="pointer-events-none absolute bottom-full mb-6 hidden whitespace-nowrap rounded-md bg-ink px-2 py-1 text-2xs text-white group-hover:block">
+                    {b.label}: {b.value}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+      {/* x-axis labels */}
+      <div className="ml-8 mt-2 flex gap-1 px-1 sm:gap-2">
+        {bars.map((b) => (
+          <span
+            key={b.label}
+            className="flex-1 text-center text-2xs leading-tight text-ink/50"
+            title={b.label}
+          >
+            {b.label}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }

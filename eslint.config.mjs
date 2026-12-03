@@ -22,6 +22,7 @@ export default [
   {
     ignores: [
       "**/.next/**",
+      "**/.next-dev/**",
       "**/dist/**",
       "**/build/**",
       "**/coverage/**",

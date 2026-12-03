@@ -10,14 +10,15 @@ import {
   fetchOrganizationOptions,
   markInvoicePaid,
 } from "@/lib/api/client";
-import { Dropdown } from "@/components/portal/dropdown";
-import { Button } from "@/components/portal/button";
+import { Dropdown } from "@/components/ui/dropdown";
+import { Button, SegmentedControl } from "@/components/portal/button";
 import { TextInput } from "@/components/portal/text-input";
 import { InvoiceTable } from "@/components/portal/invoice-table";
 import { InvoiceDetailModal } from "@/components/portal/invoice-detail-modal";
 import { ConfirmModal } from "@/components/portal/confirm-modal";
 import { STATUS_LABEL, type Invoice, type SortDir } from "@/lib/types/portal";
 import { useAppSelector } from "@/redux/hooks";
+import { DatePicker } from "@/components/ui/date-picker";
 
 const PAGE_SIZE = 15;
 
@@ -125,27 +126,16 @@ function InvoiceCreateForm({ onCreated }: { onCreated: () => void }) {
   }
 
   return (
-    <div className="space-y-4 rounded-2xl border-[1.5px] border-pine/30 bg-white p-5 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]">
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={() => setMode("single")}
-          className={`rounded-lg px-3 py-1.5 text-xs font-bold uppercase tracking-wide transition-colors duration-fast ${
-            mode === "single" ? "bg-emerald text-white" : "bg-mint/50 text-pine hover:bg-mint"
-          }`}
-        >
-          Single case
-        </button>
-        <button
-          type="button"
-          onClick={() => setMode("consolidated")}
-          className={`rounded-lg px-3 py-1.5 text-xs font-bold uppercase tracking-wide transition-colors duration-fast ${
-            mode === "consolidated" ? "bg-emerald text-white" : "bg-mint/50 text-pine hover:bg-mint"
-          }`}
-        >
-          Consolidated (organization)
-        </button>
-      </div>
+    <div className="portal-card portal-card-pad space-y-4">
+      <SegmentedControl
+        aria-label="Invoice type"
+        value={mode}
+        onChange={setMode}
+        options={[
+          { value: "single", label: "Single case" },
+          { value: "consolidated", label: "Consolidated (organization)" },
+        ]}
+      />
 
       {mode === "single" ? (
         <form
@@ -156,7 +146,7 @@ function InvoiceCreateForm({ onCreated }: { onCreated: () => void }) {
           }}
         >
           <div className="min-w-[240px]">
-            <label className="mb-1.5 block text-xs font-semibold text-ink/60">Case</label>
+            <label className="portal-field-label">Case</label>
             <Dropdown
               value={singleCaseId}
               onChange={setSingleCaseId}
@@ -168,7 +158,7 @@ function InvoiceCreateForm({ onCreated }: { onCreated: () => void }) {
             />
           </div>
           <div className="min-w-[200px] flex-1">
-            <label className="mb-1.5 block text-xs font-semibold text-ink/60">Description</label>
+            <label className="portal-field-label">Description</label>
             <TextInput
               value={singleDescription}
               onChange={(e) => setSingleDescription(e.target.value)}
@@ -176,7 +166,7 @@ function InvoiceCreateForm({ onCreated }: { onCreated: () => void }) {
             />
           </div>
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-ink/60">Amount (USD)</label>
+            <label className="portal-field-label">Amount (USD)</label>
             <TextInput
               type="number"
               min="1"
@@ -187,8 +177,8 @@ function InvoiceCreateForm({ onCreated }: { onCreated: () => void }) {
             />
           </div>
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-ink/60">Due date</label>
-            <TextInput type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} />
+            <label className="portal-field-label">Due date</label>
+            <DatePicker value={dueAt} onChange={setDueAt} aria-label="Due date" />
           </div>
           <Button type="submit" disabled={createMutation.isPending}>
             {createMutation.isPending ? "Issuing…" : "Issue invoice"}
@@ -198,7 +188,7 @@ function InvoiceCreateForm({ onCreated }: { onCreated: () => void }) {
         <div className="space-y-4">
           <div className="flex flex-wrap items-end gap-3">
             <div className="min-w-[220px]">
-              <label className="mb-1.5 block text-xs font-semibold text-ink/60">Organization</label>
+              <label className="portal-field-label">Organization</label>
               <Dropdown
                 value={consolidatedOrgId}
                 onChange={(v) => {
@@ -210,8 +200,8 @@ function InvoiceCreateForm({ onCreated }: { onCreated: () => void }) {
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-ink/60">Due date</label>
-              <TextInput type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} />
+              <label className="portal-field-label">Due date</label>
+              <DatePicker value={dueAt} onChange={setDueAt} aria-label="Due date" />
             </div>
           </div>
 
@@ -234,7 +224,7 @@ function InvoiceCreateForm({ onCreated }: { onCreated: () => void }) {
                         type="checkbox"
                         checked={isSelected}
                         onChange={() => toggleCase(c.id, c.caseNumber)}
-                        className="h-4 w-4 rounded border-2 border-pine/40 accent-emerald"
+                        className="portal-checkbox"
                       />
                       {c.caseNumber}
                     </label>

@@ -58,6 +58,16 @@ export class InvoicesService {
     return organizationId;
   }
 
+  /**
+   * A client sees an invoice once every case on it has been sent to them
+   * ("Send to client" on the case), so a case's bill arrives with its files.
+   */
+  private sentScope(user: AuthUser): Prisma.InvoiceWhereInput {
+    return user.role === Role.CLIENT
+      ? { lineItems: { every: { case: { sentToClientAt: { not: null } } } } }
+      : {};
+  }
+
   async list(user: AuthUser, query: ListInvoicesQuery) {
     const { page, pageSize, skip, take } = parsePagination(query);
     const { column, dir } = parseSort(query, INVOICE_SORT_COLUMNS, "createdAt");
@@ -66,6 +76,7 @@ export class InvoicesService {
       ...(organizationId ? { organizationId } : {}),
       ...(query.status ? { status: query.status } : {}),
       ...(query.caseId ? { lineItems: { some: { caseId: query.caseId } } } : {}),
+      ...this.sentScope(user),
     };
 
     const [data, total] = await Promise.all([
@@ -85,7 +96,7 @@ export class InvoicesService {
   async findOne(user: AuthUser, id: string) {
     const organizationId = this.orgWhere(user, undefined);
     const invoice = await this.prisma.invoice.findFirst({
-      where: { id, ...(organizationId ? { organizationId } : {}) },
+      where: { id, ...(organizationId ? { organizationId } : {}), ...this.sentScope(user) },
       include: LINE_ITEM_INCLUDE,
     });
     if (!invoice) throw new NotFoundException("Invoice not found.");
@@ -94,7 +105,7 @@ export class InvoicesService {
 
   async summary(user: AuthUser, organizationId?: string) {
     const scoped = this.orgWhere(user, organizationId);
-    const where = scoped ? { organizationId: scoped } : {};
+    const where = { ...(scoped ? { organizationId: scoped } : {}), ...this.sentScope(user) };
 
     const [pending, paid] = await Promise.all([
       this.prisma.invoice.aggregate({
@@ -191,11 +202,16 @@ export class InvoicesService {
       })),
     });
 
-    void this.notifyOrganization(
-      dto.organizationId,
-      `Invoice ${invoice.number} issued`,
-      `A new invoice (${invoice.number}) for $${(amountCents / 100).toFixed(2)} covering ${dto.lineItems.length} case(s) has been issued, due ${new Date(dto.dueAt).toLocaleDateString()}.`,
-    );
+    // Bills for cases not yet sent are announced in the delivery email instead.
+    const unsent = await this.prisma.case.count({
+      where: { id: { in: caseIds }, sentToClientAt: null },
+    });
+    if (unsent === 0)
+      void this.notifyOrganization(
+        dto.organizationId,
+        `Invoice ${invoice.number} issued`,
+        `A new invoice (${invoice.number}) for $${(amountCents / 100).toFixed(2)} covering ${dto.lineItems.length} case(s) has been issued, due ${new Date(dto.dueAt).toLocaleDateString()}.`,
+      );
 
     return invoice;
   }

@@ -2,135 +2,18 @@
 
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  ChevronDown,
-  Columns2,
-  Download,
-  Eye,
-  EyeOff,
-  File as FileIcon,
-  Loader2,
-  Lock,
-  Sparkles,
-} from "lucide-react";
-import {
-  downloadUrl,
-  fetchDocuments,
-  fetchExtraction,
-  triggerExtraction,
-  uploadDocument,
-} from "@/lib/api/client";
+import { Columns2, Download, Eye, EyeOff, File as FileIcon, Loader2, Lock } from "lucide-react";
+import { downloadUrl, fetchDocuments, uploadDocument } from "@/lib/api/client";
 import { getAuthToken } from "@/lib/auth/token";
 import { useMmrSplit } from "@/components/portal/mmr-split";
-import { useCaseRealtime } from "@/lib/realtime/use-case-realtime";
-import type { CaseDocument, ExtractionStatus } from "@/lib/types/portal";
+import type { CaseDocument } from "@/lib/types/portal";
 import { Dropzone } from "@/components/portal/dropzone";
+import { Chip } from "@/components/portal/button";
 
 function formatBytes(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-const STATUS_LABEL: Record<ExtractionStatus, string> = {
-  PENDING: "Queued",
-  PROCESSING: "Analyzing…",
-  COMPLETE: "AI extracted",
-  FAILED: "Extraction failed",
-};
-
-function ExtractionChip({
-  caseId,
-  doc,
-  canManage,
-}: {
-  caseId: string;
-  doc: CaseDocument;
-  canManage: boolean;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const queryClient = useQueryClient();
-  const status = doc.extraction?.status;
-
-  const { data: extraction } = useQuery({
-    queryKey: ["extraction", doc.id],
-    queryFn: () => fetchExtraction(caseId, doc.id),
-    enabled: expanded && status === "COMPLETE",
-  });
-
-  const retry = useMutation({
-    mutationFn: () => triggerExtraction(caseId, doc.id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["documents", caseId] }),
-  });
-
-  if (!status) return null;
-
-  return (
-    <div className="mt-2 w-full">
-      <button
-        type="button"
-        onClick={() => status === "COMPLETE" && setExpanded((e) => !e)}
-        className={`flex items-center gap-1.5 text-xs font-semibold ${
-          status === "COMPLETE" ? "cursor-pointer text-emerald" : "text-ink/40"
-        }`}
-      >
-        {status === "PROCESSING" || status === "PENDING" ? (
-          <Loader2 size={12} className="animate-spin" />
-        ) : (
-          <Sparkles size={12} />
-        )}
-        {STATUS_LABEL[status]}
-        {status === "COMPLETE" && (
-          <ChevronDown
-            size={12}
-            className={`transition-transform ${expanded ? "rotate-180" : ""}`}
-          />
-        )}
-        {status === "FAILED" && canManage && (
-          <span
-            role="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              retry.mutate();
-            }}
-            className="ml-1 underline"
-          >
-            Retry
-          </span>
-        )}
-      </button>
-
-      {expanded && extraction?.structuredData && (
-        <div className="mt-2 space-y-1 rounded-lg bg-mint/40 p-3 text-xs text-ink/70">
-          {extraction.structuredData.documentType && (
-            <div>
-              <span className="font-semibold text-ink">Type: </span>
-              {extraction.structuredData.documentType}
-            </div>
-          )}
-          {extraction.structuredData.providerName && (
-            <div>
-              <span className="font-semibold text-ink">Provider: </span>
-              {extraction.structuredData.providerName}
-            </div>
-          )}
-          {extraction.structuredData.datesOfService.length > 0 && (
-            <div>
-              <span className="font-semibold text-ink">Dates: </span>
-              {extraction.structuredData.datesOfService.join(", ")}
-            </div>
-          )}
-          {extraction.structuredData.diagnoses.length > 0 && (
-            <div>
-              <span className="font-semibold text-ink">Diagnoses: </span>
-              {extraction.structuredData.diagnoses.join(", ")}
-            </div>
-          )}
-          {extraction.structuredData.summary && <p>{extraction.structuredData.summary}</p>}
-        </div>
-      )}
-    </div>
-  );
 }
 
 function DocPreview({
@@ -167,15 +50,7 @@ function DocPreview({
   );
 }
 
-function DocRow({
-  caseId,
-  doc,
-  canManageExtraction,
-}: {
-  caseId: string;
-  doc: CaseDocument;
-  canManageExtraction: boolean;
-}) {
+function DocRow({ caseId, doc }: { caseId: string; doc: CaseDocument }) {
   const [viewUrl, setViewUrl] = useState<string | null>(null);
   const [viewLoading, setViewLoading] = useState(false);
   const [sideLoading, setSideLoading] = useState(false);
@@ -238,7 +113,7 @@ function DocRow({
     <li className="rounded-xl border-2 border-pine/20 bg-cream px-4 py-3">
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
-          <FileIcon className="shrink-0 text-emerald" size={16} />
+          <FileIcon className="shrink-0" size={16} />
           <div className="min-w-0">
             <div className="truncate text-sm font-medium text-ink">{doc.fileName}</div>
             <div className="text-xs text-ink/50">{formatBytes(doc.size)}</div>
@@ -254,13 +129,10 @@ function DocRow({
           </span>
         ) : (
           <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
+            <Chip
+              active={!!viewUrl}
               onClick={toggleView}
               disabled={viewLoading}
-              className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors duration-fast ${
-                viewUrl ? "bg-mint text-emerald" : "text-ink/60 hover:bg-mint hover:text-emerald"
-              }`}
               aria-label={`${viewUrl ? "Hide" : "View"} ${doc.fileName}`}
             >
               {viewLoading ? (
@@ -271,17 +143,12 @@ function DocRow({
                 <Eye size={14} />
               )}
               {viewUrl ? "Hide" : "View"}
-            </button>
-            <button
-              type="button"
+            </Chip>
+            <Chip
+              active={showingBeside}
               onClick={openBeside}
               disabled={sideLoading}
               title="Open beside the page (split screen)"
-              className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors duration-fast ${
-                showingBeside
-                  ? "bg-emerald text-white"
-                  : "text-ink/60 hover:bg-mint hover:text-emerald"
-              }`}
               aria-label={`${showingBeside ? "Close" : "Open"} ${doc.fileName} beside the page`}
             >
               {sideLoading ? (
@@ -290,7 +157,7 @@ function DocRow({
                 <Columns2 size={14} />
               )}
               {showingBeside ? "Close side view" : "Side by side"}
-            </button>
+            </Chip>
             <a
               href={downloadUrl(caseId, doc.id)}
               onClick={async (e) => {
@@ -321,9 +188,6 @@ function DocRow({
           <DocPreview mimeType={doc.mimeType} fileName={doc.fileName} url={viewUrl} />
         </div>
       )}
-      {doc.kind === "CLIENT_UPLOAD" && (
-        <ExtractionChip caseId={caseId} doc={doc} canManage={canManageExtraction} />
-      )}
     </li>
   );
 }
@@ -331,17 +195,14 @@ function DocRow({
 export function DocumentList({
   caseId,
   canUpload,
-  canManageExtraction = false,
   uploadLabel = "Upload additional records",
 }: {
   caseId: string;
   canUpload: boolean;
-  canManageExtraction?: boolean;
   uploadLabel?: string;
 }) {
   const queryClient = useQueryClient();
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
-  useCaseRealtime(caseId);
 
   const { data, isLoading } = useQuery({
     queryKey: ["documents", caseId],
@@ -368,8 +229,8 @@ export function DocumentList({
   const deliverables = data?.filter((d) => d.kind === "DELIVERABLE") ?? [];
 
   return (
-    <div className="rounded-2xl border-[1.5px] border-pine/30 bg-white p-6 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]">
-      <h3 className="mb-4 text-lg font-semibold text-pine">Documents</h3>
+    <div className="portal-card portal-card-pad">
+      <h3 className="portal-section-title mb-4 text-pine">Documents</h3>
 
       {isLoading && <p className="text-sm text-ink/50">Loading documents…</p>}
 
@@ -380,12 +241,7 @@ export function DocumentList({
           </div>
           <ul className="space-y-2">
             {deliverables.map((doc) => (
-              <DocRow
-                key={doc.id}
-                caseId={caseId}
-                doc={doc}
-                canManageExtraction={canManageExtraction}
-              />
+              <DocRow key={doc.id} caseId={caseId} doc={doc} />
             ))}
           </ul>
         </div>
@@ -401,12 +257,7 @@ export function DocumentList({
           ) : (
             <ul className="space-y-2">
               {clientUploads.map((doc) => (
-                <DocRow
-                  key={doc.id}
-                  caseId={caseId}
-                  doc={doc}
-                  canManageExtraction={canManageExtraction}
-                />
+                <DocRow key={doc.id} caseId={caseId} doc={doc} />
               ))}
             </ul>
           )}

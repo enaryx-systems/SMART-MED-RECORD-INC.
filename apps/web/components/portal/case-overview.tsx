@@ -54,11 +54,11 @@ export function CaseOverview({
 }) {
   const options = data.serviceOptions ?? {};
   return (
-    <div className="rounded-2xl border-[1.5px] border-pine/30 bg-white p-6 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]">
+    <div className="portal-card portal-card-pad">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="text-sm font-medium text-ink/50">{data.caseNumber}</div>
-          <h2 className="mt-1 text-2xl text-pine">{data.matterName}</h2>
+          <h2 className="portal-page-title mt-1 text-pine">{data.matterName}</h2>
         </div>
         <div className="flex items-center gap-2">
           {showTracker && data.isDuplicate && (

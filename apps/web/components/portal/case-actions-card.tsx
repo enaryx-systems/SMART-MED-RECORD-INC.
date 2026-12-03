@@ -9,8 +9,7 @@ import { MmrButton } from "@/components/portal/mmr-split";
 import type { Case } from "@/lib/types/portal";
 import { Button } from "@/components/portal/button";
 
-const card =
-  "rounded-2xl border-[1.5px] border-pine/30 bg-white p-6 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]";
+const card = "portal-card portal-card-pad";
 
 /** What the coordinator should do next at each SOP stage. */
 export function nextStepFor(data: Case): string {
@@ -20,12 +19,10 @@ export function nextStepFor(data: Case): string {
     case "RECORDS_REQUESTED":
       return "Waiting for the client to upload records.";
     case "RECORDS_RECEIVED":
-      return data.mmrPageCount
-        ? "Check intake, then prepare and send the estimate (step 6)."
-        : "Generate the merged records (stamps every page), then prepare the estimate.";
     case "AWAITING_APPROVAL":
-      return "Estimate sent. Waiting for the client's approval (control point).";
     case "APPROVED_ASSIGNED":
+      if (!data.mmrPageCount)
+        return "Generate the merged records (stamps every page), then prepare the estimate.";
       return unassigned
         ? `Assign a producer, reviewer and final auditor to ${unassigned} service(s).`
         : "All services assigned. Processing starts when a producer acknowledges (or start it now).";
@@ -34,7 +31,7 @@ export function nextStepFor(data: Case): string {
     case "UNDER_REVIEW":
       return "Services are with the MD reviewers.";
     case "FINAL_AUDIT":
-      return "Final audit (QA checklist) before release.";
+      return "Final audit (QA checklist), then Send to client on the last step.";
     case "DELIVERED":
       return "Delivered. The follow-up email and invoice go out after 7 days.";
     case "FOLLOW_UP":
@@ -96,7 +93,7 @@ export function CaseActionsCard({ data }: { data: Case }) {
 
   return (
     <div className={card}>
-      <h3 className="text-xs font-bold uppercase tracking-wide text-emerald">Next step</h3>
+      <h3 className="portal-label text-emerald">Next step</h3>
       <p className="mt-2 text-base font-semibold text-pine">
         {nextStepFor(data) || "No action needed."}
       </p>
@@ -118,7 +115,7 @@ export function CaseActionsCard({ data }: { data: Case }) {
                 : "Generate merged records"}
           </Button>
           <MmrButton caseId={data.id} pageCount={data.mmrPageCount} label={data.caseNumber} />
-          {data.status === "APPROVED_ASSIGNED" && (
+          {["RECORDS_RECEIVED", "AWAITING_APPROVAL", "APPROVED_ASSIGNED"].includes(data.status) && (
             <Button size="md" disabled={start.isPending} onClick={() => start.mutate()}>
               <PlayCircle size={14} /> Start processing
             </Button>

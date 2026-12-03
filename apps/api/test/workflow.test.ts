@@ -47,31 +47,17 @@ describe("case workflow", () => {
     expectTo("IN_PROCESSING", { type: "RECORDS_UPLOADED" }, "IN_PROCESSING");
   });
 
-  it("estimate → approval control point", () => {
-    expectFail("RECORDS_RECEIVED", { type: "SEND_ESTIMATE", estimateSaved: false });
-    expectFail("RECORDS_REQUESTED", { type: "SEND_ESTIMATE", estimateSaved: true });
-    const sent = expectTo(
-      "RECORDS_RECEIVED",
-      { type: "SEND_ESTIMATE", estimateSaved: true },
-      "AWAITING_APPROVAL",
-    );
-    assert.ok(sent.ok && sent.effects.includes("EMAIL_APPROVAL_REQUEST"));
-    const approved = expectTo("AWAITING_APPROVAL", { type: "APPROVE" }, "APPROVED_ASSIGNED");
-    assert.ok(approved.ok && approved.effects.includes("RECORD_APPROVAL"));
-    expectFail("RECORDS_RECEIVED", { type: "APPROVE" });
-  });
-
-  it("decline puts the case on hold with a reason", () => {
-    expectFail("AWAITING_APPROVAL", { type: "DECLINE", reason: " " });
-    const r = expectTo("AWAITING_APPROVAL", { type: "DECLINE", reason: "Too costly" }, "ON_HOLD");
-    assert.ok(r.ok && r.statusBeforeHold === "AWAITING_APPROVAL");
-  });
-
-  it("processing starts only once every line is assigned", () => {
-    expectFail("APPROVED_ASSIGNED", { type: "START_PROCESSING", allLinesAssigned: false });
-    expectFail("AWAITING_APPROVAL", { type: "START_PROCESSING", allLinesAssigned: true });
+  it("processing starts once records are in and every line is assigned", () => {
+    expectFail("RECORDS_RECEIVED", { type: "START_PROCESSING", allLinesAssigned: false });
+    expectFail("RECORDS_REQUESTED", { type: "START_PROCESSING", allLinesAssigned: true });
     expectTo(
-      "APPROVED_ASSIGNED",
+      "RECORDS_RECEIVED",
+      { type: "START_PROCESSING", allLinesAssigned: true },
+      "IN_PROCESSING",
+    );
+    // Older cases left mid-approval can still start.
+    expectTo(
+      "AWAITING_APPROVAL",
       { type: "START_PROCESSING", allLinesAssigned: true },
       "IN_PROCESSING",
     );
@@ -88,12 +74,13 @@ describe("case workflow", () => {
       { type: "SYNC_LINES", lineStatuses: ["FINAL_AUDIT", "RELEASED"] },
       "FINAL_AUDIT",
     );
-    const done = expectTo(
+    // All released: the case waits for the coordinator's Send to client.
+    const ready = expectTo(
       "FINAL_AUDIT",
       { type: "SYNC_LINES", lineStatuses: ["RELEASED", "RELEASED"] },
-      "DELIVERED",
+      "FINAL_AUDIT",
     );
-    assert.ok(done.ok && done.effects.includes("EMAIL_DELIVERY"));
+    assert.ok(ready.ok && ready.effects.length === 0);
     // A returned line moves the case back to processing.
     expectTo(
       "FINAL_AUDIT",
@@ -106,6 +93,25 @@ describe("case workflow", () => {
       { type: "SYNC_LINES", lineStatuses: ["REVISION_REQUESTED"] },
       "DELIVERED",
     );
+  });
+
+  it("send to client delivers from any active stage, no review gate", () => {
+    const sent = expectTo("IN_PROCESSING", { type: "SEND_TO_CLIENT" }, "DELIVERED");
+    assert.ok(sent.ok && sent.effects.includes("EMAIL_DELIVERY"));
+    expectTo("RECORDS_RECEIVED", { type: "SEND_TO_CLIENT" }, "DELIVERED");
+    expectFail("DRAFT", { type: "SEND_TO_CLIENT" });
+    expectFail("ON_HOLD", { type: "SEND_TO_CLIENT" });
+    // Sending again after delivery re-shares without moving the case.
+    const again = expectTo("FOLLOW_UP", { type: "SEND_TO_CLIENT" }, "FOLLOW_UP");
+    assert.ok(again.ok && again.effects.includes("EMAIL_DELIVERY"));
+  });
+
+  it("send to client releases a line from any status", () => {
+    assert.deepEqual(transitionLine("NOT_STARTED", { type: "FORCE_RELEASE" }), {
+      ok: true,
+      status: "RELEASED",
+    });
+    assert.equal(transitionLine("RELEASED", { type: "FORCE_RELEASE" }).ok, false);
   });
 
   it("follow-up, payment and closure", () => {
@@ -189,7 +195,7 @@ describe("line workflow", () => {
     assert.equal(canEditLine("REVIEWER", "UNDER_REVIEW"), true);
     assert.equal(canEditLine("AUDITOR", "FINAL_AUDIT"), true);
     assert.equal(canEditLine("AUDITOR", "UNDER_REVIEW"), false);
-    assert.equal(canEditLine("ADMIN", "RELEASED"), false);
+    assert.equal(canEditLine("ADMIN", "RELEASED"), true);
     assert.equal(canEditLine("CLIENT", "IN_PRODUCTION"), false);
   });
 

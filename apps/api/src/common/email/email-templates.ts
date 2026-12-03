@@ -16,7 +16,6 @@ export const MERGE_FIELDS = [
   "Firm Name",
   "Case Reference",
   "Portal Link",
-  "Estimate Summary",
   "Staff Name",
   "Services",
   "EDD",
@@ -25,6 +24,7 @@ export const MERGE_FIELDS = [
   "Delivery Date",
   "Deliverable Names",
   "Missing Records Count",
+  "Invoice Summary",
   "Reason",
 ] as const;
 
@@ -36,22 +36,6 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDef[] = [
     body: `Dear [Client Name],
 
 We confirm that the medical records submitted through the portal have been received successfully. Our team will review the submission and proceed with the next required step. If any additional information or records are required, we will contact you.
-
-Thank you.`,
-  },
-  {
-    key: "APPROVAL_REQUEST",
-    label: "B. Approval required to proceed",
-    subject: "Approval Required to Proceed – [Case Reference]",
-    body: `Dear [Client Name],
-
-We have completed the initial intake of the submitted records. Please confirm your approval for us to proceed with the medical records review as discussed.
-
-[Estimate Summary]
-
-Approve in the portal: [Portal Link]
-
-Once approval is received, the case will be assigned for processing.
 
 Thank you.`,
   },
@@ -80,6 +64,8 @@ Missing medical records: [Missing Records Count] item(s) are listed on the case'
 Merged Medical Records: For ease of reference, we have merged all the medical records together in the order of receipt and have captured the PDF page number as reference in the chronology. Kindly refer to the page numbers of the merged medical records at the left lower corner when referring to details in the chronology.
 
 Hyperlinked Medical Records: Place the hand symbol on the page reference and click the page number to refer the corresponding source document. Use Adobe Reader/Adobe Acrobat to navigate the page view. Keyboard shortcuts for going back and forward: Alt+ Left Arrow or Alt+ Right Arrow, respectively.
+
+Invoice: [Invoice Summary]
 
 Open deliverables in the portal: [Portal Link]
 

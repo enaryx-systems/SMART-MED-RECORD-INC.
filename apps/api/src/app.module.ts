@@ -3,7 +3,6 @@ import { ConfigModule } from "@nestjs/config";
 import { APP_GUARD } from "@nestjs/core";
 import { PrismaModule } from "./common/prisma/prisma.module";
 import { StorageModule } from "./common/storage/storage.module";
-import { QueueModule } from "./common/queue/queue.module";
 import { RealtimeModule } from "./common/realtime/realtime.module";
 import { EmailModule } from "./common/email/email.module";
 import { ClerkModule } from "./common/auth/clerk.module";
@@ -15,7 +14,6 @@ import { DocumentsModule } from "./modules/documents/documents.module";
 import { OrganizationsModule } from "./modules/organizations/organizations.module";
 import { UsersModule } from "./modules/users/users.module";
 import { InvoicesModule } from "./modules/invoices/invoices.module";
-import { AiModule } from "./modules/ai/ai.module";
 import { AuditModule } from "./common/audit/audit.service";
 import { SettingsModule } from "./common/settings/settings.service";
 import { WorkflowModule } from "./modules/workflow/workflow.module";
@@ -28,7 +26,6 @@ import { IndexingModule } from "./modules/indexing/indexing.module";
     ConfigModule.forRoot({ isGlobal: true }),
     PrismaModule,
     StorageModule,
-    QueueModule,
     RealtimeModule,
     EmailModule,
     AuditModule,
@@ -40,7 +37,6 @@ import { IndexingModule } from "./modules/indexing/indexing.module";
     OrganizationsModule,
     UsersModule,
     InvoicesModule,
-    AiModule,
     DeliverablesModule,
     WorkflowModule,
     OperationsModule,

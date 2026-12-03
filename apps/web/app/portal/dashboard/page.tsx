@@ -19,6 +19,7 @@ import { StatCard } from "@/components/portal/stat-card";
 import { StatusFilterDropdown } from "@/components/portal/status-filter-dropdown";
 import { PageHeader } from "@/components/portal/page-header";
 import { Button } from "@/components/portal/button";
+import { Card } from "@/components/portal/card";
 
 export default function PortalDashboardPage() {
   const { user } = useCurrentUser();
@@ -37,10 +38,10 @@ export default function PortalDashboardPage() {
 
   const c = data?.counts;
   const active = OPEN_CASE_STATUSES.reduce((sum, s) => sum + (c?.[s] ?? 0), 0);
-  const awaitingYou = c?.AWAITING_APPROVAL ?? 0;
+  const inProgress = (c?.IN_PROCESSING ?? 0) + (c?.UNDER_REVIEW ?? 0) + (c?.FINAL_AUDIT ?? 0);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <PageHeader
         title="Dashboard"
         description={`Welcome${user ? `, ${user.name.split(" ")[0]}` : ""}. Here's where your cases stand today.`}
@@ -69,8 +70,8 @@ export default function PortalDashboardPage() {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard label="Total cases" value={data?.total ?? 0} color="#00453A" />
         <StatCard label="Active" value={active} color="#00856F" />
-        <Link href="/portal/cases?status=AWAITING_APPROVAL">
-          <StatCard label="Awaiting your approval" value={awaitingYou} color="#C79A3F" />
+        <Link href="/portal/cases?status=IN_PROCESSING,UNDER_REVIEW,FINAL_AUDIT">
+          <StatCard label="In progress" value={inProgress} color="#C79A3F" />
         </Link>
         <StatCard
           label="Delivered"
@@ -82,14 +83,12 @@ export default function PortalDashboardPage() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <div className="rounded-2xl border-[1.5px] border-pine/30 bg-white p-6 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]">
-          <h3 className="mb-6 text-lg font-bold text-pine">Status distribution</h3>
+        <Card title="Status distribution">
           <DonutChart slices={slices} />
-        </div>
-        <div className="rounded-2xl border-[1.5px] border-pine/30 bg-white p-6 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]">
-          <h3 className="mb-6 text-lg font-bold text-pine">Cases by status</h3>
+        </Card>
+        <Card title="Cases by status">
           <BarChart bars={slices} />
-        </div>
+        </Card>
       </div>
     </div>
   );

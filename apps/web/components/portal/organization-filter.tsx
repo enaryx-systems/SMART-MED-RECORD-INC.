@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { fetchOrganizationOptions } from "@/lib/api/client";
 import { useAppDispatch, useAppSelector } from "@/redux/hooks";
 import { setOrganizationFilter } from "@/redux/orgFilterSlice";
-import { Dropdown } from "@/components/portal/dropdown";
+import { Dropdown } from "@/components/ui/dropdown";
 
 export function OrganizationFilter() {
   const dispatch = useAppDispatch();
@@ -17,7 +17,7 @@ export function OrganizationFilter() {
 
   return (
     <div className="flex w-40 items-center gap-1.5">
-      <Building2 size={14} className="shrink-0 text-pine/60" />
+      <Building2 size={14} className="shrink-0" />
       <Dropdown
         value={organizationId ?? ""}
         onChange={(v) => dispatch(setOrganizationFilter(v || null))}

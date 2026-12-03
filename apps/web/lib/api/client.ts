@@ -7,10 +7,8 @@ import type {
   CaseEvent,
   CaseStats,
   CaseStatus,
-  CaseSummary,
   CaseType,
   DeliverySpeed,
-  DocumentExtraction,
   Invoice,
   InvoiceCaseOption,
   InvoiceStatus,
@@ -19,7 +17,6 @@ import type {
   OrgOption,
   Paginated,
   Role,
-  SearchResult,
   SortDir,
   UserSummary,
   PatientSex,
@@ -408,26 +405,14 @@ export async function downloadInvoicePdf(invoice: Invoice) {
   URL.revokeObjectURL(url);
 }
 
-export function triggerExtraction(caseId: string, documentId: string) {
-  return request<{ queued: true }>(`/cases/${caseId}/documents/${documentId}/extract`, {
-    method: "POST",
-  });
-}
-
-export function fetchExtraction(caseId: string, documentId: string) {
-  return request<DocumentExtraction | null>(`/cases/${caseId}/documents/${documentId}/extraction`);
-}
-
-export function generateCaseSummary(caseId: string) {
-  return request<CaseSummary>(`/cases/${caseId}/summary`, { method: "POST" });
-}
-
-export function fetchCaseSummary(caseId: string) {
-  return request<CaseSummary | null>(`/cases/${caseId}/summary`);
-}
-
-export function searchDocuments(q: string, caseId?: string) {
-  const qs = new URLSearchParams({ q });
-  if (caseId) qs.set("caseId", caseId);
-  return request<SearchResult[]>(`/search?${qs.toString()}`);
+/** Load every page of a paginated list (for "download all"). */
+export async function fetchAllPages<T>(
+  load: (page: number, pageSize: number) => Promise<Paginated<T>>,
+): Promise<T[]> {
+  const all: T[] = [];
+  for (let page = 1; ; page++) {
+    const res = await load(page, 100);
+    all.push(...res.data);
+    if (all.length >= res.total || res.data.length === 0) return all;
+  }
 }

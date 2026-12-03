@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { RotateCcw, SlidersHorizontal } from "lucide-react";
-import { Button } from "@/components/portal/button";
+import { Button, IconButton } from "@/components/portal/button";
 import { ROLE_LABEL, type Role } from "@/lib/types/portal";
 
 const ROLE_OPTIONS = (Object.keys(ROLE_LABEL) as Role[]).map((r) => ({
@@ -51,26 +51,22 @@ export function UserFilterPanel({
 
   return (
     <div className="relative" ref={ref}>
-      <button
-        type="button"
+      <IconButton
+        label="Filters"
         onClick={() => setOpen((v) => !v)}
-        aria-label="Filters"
-        className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors duration-fast ${
-          open || activeCount > 0
-            ? "bg-mint/70 text-emerald"
-            : "text-ink/50 hover:bg-mint/40 hover:text-ink"
-        }`}
+        aria-expanded={open}
+        tone={open || activeCount > 0 ? "active" : "default"}
       >
         <SlidersHorizontal size={16} />
         {activeCount > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-emerald text-[10px] font-bold text-white">
+          <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-emerald text-2xs font-bold text-white">
             {activeCount}
           </span>
         )}
-      </button>
+      </IconButton>
 
       {open && (
-        <div className="absolute right-0 top-[calc(100%+8px)] z-dropdown w-[520px] max-w-[92vw] overflow-hidden rounded-2xl border-[1.5px] border-pine/30 bg-white shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]">
+        <div className="portal-popover absolute right-0 top-[calc(100%+8px)] z-dropdown w-[520px] max-w-[92vw] overflow-hidden">
           <div className="grid grid-cols-2 divide-x divide-mint">
             <div className="p-4">
               <div className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-emerald">
@@ -87,7 +83,7 @@ export function UserFilterPanel({
                       type="checkbox"
                       checked={draftRoles.includes(opt.value)}
                       onChange={() => setDraftRoles((prev) => toggle(prev, opt.value))}
-                      className="h-4 w-4 rounded border-2 border-pine/40 accent-emerald"
+                      className="portal-checkbox"
                     />
                     {opt.label}
                   </label>
@@ -112,7 +108,7 @@ export function UserFilterPanel({
                       type="checkbox"
                       checked={draftOrgs.includes(opt.value)}
                       onChange={() => setDraftOrgs((prev) => toggle(prev, opt.value))}
-                      className="h-4 w-4 rounded border-2 border-pine/40 accent-emerald"
+                      className="portal-checkbox"
                     />
                     <span className="truncate">{opt.label}</span>
                   </label>

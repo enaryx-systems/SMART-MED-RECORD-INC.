@@ -2,13 +2,18 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { LogOut, Mail, ShieldCheck } from "lucide-react";
+import { LogOut, Mail, Menu, ShieldCheck } from "lucide-react";
 import type { AuthUser } from "@/lib/types/portal";
 import { initials } from "@/lib/utils/initials";
 import { NotificationBell } from "@/components/portal/notification-bell";
+import { ClientNotificationBell } from "@/components/portal/client-notification-bell";
+import { MenuItem } from "@/components/portal/button";
+import { useAppDispatch } from "@/redux/hooks";
+import { setMobileNavOpen } from "@/redux/uiSlice";
 
 export function PortalHeader({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
   const [open, setOpen] = useState(false);
+  const dispatch = useAppDispatch();
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -21,27 +26,39 @@ export function PortalHeader({ user, onLogout }: { user: AuthUser; onLogout: () 
   }, [open]);
 
   return (
-    <header className="flex items-stretch bg-[#ffffff] shadow-card">
-      <div className="hidden w-64 shrink-0 items-center gap-2 overflow-hidden px-3 py-3 lg:flex">
-        <Image
-          src="/images/brand/white_bg_logo-removebg-preview.png"
-          alt="Smart Med Records"
-          width={453}
-          height={503}
-          priority
-          className="h-12 w-auto shrink-0 object-contain"
-        />
+    <header className="flex h-16 shrink-0 items-stretch border-b border-pine/10 bg-white">
+      <div className="flex shrink-0 items-center gap-1 overflow-hidden pl-2 pr-3 sm:pl-3 lg:w-64 lg:gap-0 lg:p-0">
+        <button
+          type="button"
+          onClick={() => dispatch(setMobileNavOpen(true))}
+          aria-label="Open menu"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink/60 transition-colors duration-fast hover:bg-mint/50 hover:text-ink lg:hidden"
+        >
+          <Menu size={20} />
+        </button>
+        {/* On desktop the icon sits in an 80px box = the sidebar rail, so it lines up with the nav icons. */}
+        <span className="flex shrink-0 items-center justify-center lg:w-20">
+          <Image
+            src="/images/brand/white_bg_logo-removebg-preview.png"
+            alt="Smart Med Records"
+            width={453}
+            height={503}
+            priority
+            className="h-8 w-auto object-contain sm:h-9"
+          />
+        </span>
         <Image
           src="/images/brand/white_bg_text-removebg-preview.png"
           alt="Smart Med Records Inc."
           width={936}
           height={267}
           priority
-          className="h-12 w-auto object-contain"
+          className="hidden h-9 w-auto object-contain min-[400px]:block lg:-ml-2"
         />
       </div>
-      <div className="flex flex-1 items-center justify-end gap-2.5 px-5 py-2.5 lg:px-6">
+      <div className="flex flex-1 items-center justify-end gap-1.5 px-3 sm:gap-2 sm:px-5 lg:px-6">
         {user.role === "ADMIN" && <NotificationBell />}
+        {user.role === "CLIENT" && <ClientNotificationBell />}
         <div className="relative" ref={menuRef}>
           <button
             type="button"
@@ -49,50 +66,46 @@ export function PortalHeader({ user, onLogout }: { user: AuthUser; onLogout: () 
             aria-haspopup="true"
             aria-expanded={open}
             aria-label={`Account menu for ${user.name}`}
-            className={`flex flex-col items-center gap-1 rounded-xl px-2 py-1.5 transition-colors duration-fast ${
-              open ? "bg-mint/40" : "hover:bg-mint/40"
+            className={`flex items-center gap-2.5 rounded-full py-1 pl-1 pr-3 transition-colors duration-fast ${
+              open ? "bg-mint/50" : "hover:bg-mint/40"
             }`}
           >
-            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-pine to-emerald text-sm font-semibold text-white shadow-card">
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-pine text-xs font-semibold text-white">
               {initials(user.name)}
             </div>
-            <span className="max-w-[6rem] truncate text-xs font-semibold text-ink">
+            <span className="hidden max-w-[9rem] truncate text-sm font-medium text-ink/80 sm:inline">
               {user.name}
             </span>
           </button>
 
           {open && (
-            <div className="absolute right-0 top-[calc(100%+10px)] z-popover w-72 overflow-hidden rounded-2xl border-[1.5px] border-pine/30 bg-white p-0 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]">
-              <div className="flex items-center gap-3 bg-gradient-to-br from-pine to-emerald px-5 py-5">
-                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-sm font-semibold text-white ring-2 ring-white/40">
+            <div className="portal-popover absolute right-0 top-[calc(100%+10px)] z-popover w-72 overflow-hidden">
+              <div className="flex items-center gap-3 border-b border-pine/10 px-4 py-4">
+                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-pine text-sm font-semibold text-white">
                   {initials(user.name)}
                 </div>
-                <div className="leading-tight text-white">
-                  <div className="text-base font-semibold">{user.name}</div>
-                  <div className="flex items-center gap-1.5 text-xs text-white/75">
+                <div className="min-w-0 leading-tight">
+                  <div className="truncate text-sm font-semibold text-ink">{user.name}</div>
+                  <div className="flex items-center gap-1.5 text-xs text-ink/55">
                     <ShieldCheck size={12} />
                     <span className="capitalize">{user.role.toLowerCase()} account</span>
                   </div>
-                  <div className="mt-0.5 text-xs text-white/60">{user.organizationName}</div>
+                  <div className="mt-0.5 truncate text-xs text-ink/45">{user.organizationName}</div>
                 </div>
               </div>
 
-              <div className="space-y-1 px-5 py-4">
+              <div className="space-y-1 px-4 py-3">
                 <div className="flex items-center gap-2 text-sm text-ink/70">
-                  <Mail size={14} className="text-ink/40" />
+                  <Mail size={14} />
                   <span className="truncate">{user.email}</span>
                 </div>
               </div>
 
-              <div className="border-t border-mint p-2">
-                <button
-                  type="button"
-                  onClick={onLogout}
-                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-ink/70 transition-colors duration-fast hover:bg-red-50 hover:text-red-600"
-                >
+              <div className="border-t border-pine/10 p-1.5">
+                <MenuItem tone="danger" className="w-full" onClick={onLogout}>
                   <LogOut size={16} />
                   Log out
-                </button>
+                </MenuItem>
               </div>
             </div>
           )}

@@ -64,7 +64,7 @@ export default function AdminOrganizationsPage() {
       />
 
       <form
-        className="flex flex-col gap-3 rounded-2xl border-[1.5px] border-pine/30 bg-white p-5 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)] sm:flex-row sm:items-end"
+        className="portal-card portal-card-pad flex flex-col gap-3 sm:flex-row sm:items-end"
         onSubmit={(e) => {
           e.preventDefault();
           setError("");

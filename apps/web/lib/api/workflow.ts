@@ -17,7 +17,7 @@ import type {
   StaffOption,
 } from "@/lib/types/deliverable";
 
-// SOP workflow API: submit → estimate → approval → assignment → production →
+// SOP workflow API: submit → estimate → assignment → production →
 // review → final audit → delivery → follow-up → closure.
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api";
@@ -42,15 +42,13 @@ export interface EstimateInput {
 
 export const saveEstimate = (caseId: string, input: EstimateInput) =>
   request<Case>(`/cases/${caseId}/estimate`, { method: "PUT", body: JSON.stringify(input) });
-export const sendEstimate = (caseId: string) => post<Case>(`/cases/${caseId}/estimate/send`);
-export const approveEstimate = (caseId: string) => post<Case>(`/cases/${caseId}/approve`);
-export const declineEstimate = (caseId: string, reason: string) =>
-  post<Case>(`/cases/${caseId}/decline`, { reason });
 export const holdCase = (caseId: string, reason: string) =>
   post<Case>(`/cases/${caseId}/hold`, { reason });
 export const resumeCase = (caseId: string) => post<Case>(`/cases/${caseId}/resume`);
 export const cancelCase = (caseId: string, reason: string) =>
   post<Case>(`/cases/${caseId}/cancel`, { reason });
+/** Publishes deliverables, uploaded files and the invoice to the client, and emails them. */
+export const sendToClient = (caseId: string) => post<Case>(`/cases/${caseId}/send-to-client`);
 export const startProcessing = (caseId: string) => post<Case>(`/cases/${caseId}/start`);
 export const runSweep = () => post<{ followUps: number; overdue: number }>(`/admin/sweep`);
 
@@ -105,6 +103,17 @@ export const generateMmr = (caseId: string) =>
 
 const FILENAME_RE = /filename\*=UTF-8''([^;]+)/;
 
+const EXT: Record<string, string> = {
+  "application/pdf": "pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+};
+/** Unique, typed name if the server's file name can't be read (never a bare "download"). */
+function fallbackName(mime: string) {
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+  return `Smart Med Records ${stamp}.${EXT[mime.split(";")[0]] ?? "bin"}`;
+}
+
 /** Authenticated binary fetch (exports, merged records). */
 async function fetchBlob(path: string): Promise<{ blob: Blob; fileName: string }> {
   const token = await getAuthToken();
@@ -116,13 +125,19 @@ async function fetchBlob(path: string): Promise<{ blob: Blob; fileName: string }
     throw new ApiError(body?.message ?? "Download failed.", res.status);
   }
   const match = FILENAME_RE.exec(res.headers.get("Content-Disposition") ?? "");
-  return { blob: await res.blob(), fileName: match ? decodeURIComponent(match[1]) : "download" };
+  const blob = await res.blob();
+  return { blob, fileName: match ? decodeURIComponent(match[1]) : fallbackName(blob.type) };
 }
 
 export async function downloadExport(lineId: string, format: ExportFormat, version?: number) {
   const { blob, fileName } = await fetchBlob(
     `/lines/${lineId}/export?format=${format}${version ? `&version=${version}` : ""}`,
   );
+  saveBlob(blob, fileName);
+}
+
+/** Hands a fetched file to the browser as a download. */
+function saveBlob(blob: Blob, fileName: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -132,6 +147,22 @@ export async function downloadExport(lineId: string, format: ExportFormat, versi
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
+
+/** Downloads the case's Merged Medical Records PDF. */
+export async function downloadMmr(caseId: string) {
+  const { blob, fileName } = await fetchBlob(`/cases/${caseId}/mmr`);
+  saveBlob(blob, fileName);
+}
+
+/** Which uploaded document sits on which MMR pages. */
+export interface MmrContents {
+  generatedAt: string | null;
+  pageCount: number;
+  documents: { fileName: string; start: number; end: number }[];
+  skipped: string[];
+}
+export const fetchMmrContents = (caseId: string) =>
+  request<MmrContents>(`/cases/${caseId}/mmr/contents`);
 
 export async function fetchMmrUrl(caseId: string) {
   const { blob } = await fetchBlob(`/cases/${caseId}/mmr`);
@@ -168,6 +199,18 @@ export const fetchCaseEmails = (caseId: string) =>
 
 // Leads, settings, templates, logs, reports.
 export const submitLead = (input: Record<string, string>) => post<{ ok: true }>(`/leads`, input);
+/** Portal "Request access": lands in Leads as a "Portal registration" for an admin to verify. */
+export const requestAccess = (input: Record<string, string>) =>
+  post<{ ok: true }>(`/leads`, { ...input, registration: true });
+/** Approves a lead into a client login (existing firm, or a new one named after the lead's). */
+export const approveLead = (
+  id: string,
+  input: { name: string; email: string; password: string; organizationId?: string },
+) =>
+  post<{ organization: { id: string; name: string }; user: { id: string; email: string } }>(
+    `/admin/leads/${id}/approve`,
+    input,
+  );
 export const fetchLeads = (params: { page?: number; status?: string; search?: string } = {}) => {
   const qs = new URLSearchParams();
   if (params.page) qs.set("page", String(params.page));
@@ -201,7 +244,22 @@ export const fetchEmailLog = (page = 1) =>
 export const fetchReports = () => request<Reports>(`/admin/reports`);
 
 // Fill a deliverable's template rows from the case's Indexing table.
-export const PREFILL_SERVICES = new Set(["MC", "IDX", "LOI", "TC", "PRE", "PAIN", "RAD", "PL"]);
+export const PREFILL_SERVICES = new Set([
+  "MC",
+  "NS",
+  "DL",
+  "IME",
+  "MO",
+  "AT",
+  "EXH",
+  "IDX",
+  "LOI",
+  "TC",
+  "PRE",
+  "PAIN",
+  "RAD",
+  "PL",
+]);
 export const prefillFromIndex = (lineId: string, baseUpdatedAt?: string) =>
   post<{ added: number; skippedPrior: number }>(`/lines/${lineId}/prefill-index`, {
     baseUpdatedAt,

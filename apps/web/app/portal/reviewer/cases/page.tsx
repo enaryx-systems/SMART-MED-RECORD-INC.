@@ -3,7 +3,12 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { fetchCases, fetchCaseStats, fetchOrganizationOptions } from "@/lib/api/client";
+import {
+  fetchCases,
+  fetchCaseStats,
+  fetchOrganizationOptions,
+  fetchAllPages,
+} from "@/lib/api/client";
 import {
   CASE_TYPE_LABEL,
   type Case,
@@ -16,8 +21,6 @@ import { DataTable, type DataTableColumn } from "@/components/portal/data-table"
 import { StatusPill } from "@/components/portal/status-pill";
 import { StatusFilterCards } from "@/components/portal/status-filter-cards";
 import { SearchFilterBar, type FilterColumn } from "@/components/portal/search-filter-bar";
-import { OrgBadge } from "@/components/portal/org-badge";
-import { DueBadge } from "@/components/portal/due-badge";
 import { useAppDispatch, useAppSelector } from "@/redux/hooks";
 import { setOrganizationFilter } from "@/redux/orgFilterSlice";
 import {
@@ -25,6 +28,7 @@ import {
   getCreatedRange,
   type CreatedRangePreset,
 } from "@/lib/utils/date-range";
+import { DueDate, EntityText } from "@/components/portal/tag";
 
 const PAGE_SIZE = 15;
 
@@ -115,7 +119,7 @@ function ReviewerCasesTable() {
       key: "organization",
       header: "Organization",
       render: (c) =>
-        c.organization && <OrgBadge id={c.organization.id} name={c.organization.name} />,
+        c.organization && <EntityText name={c.organization.name} colorKey={c.organization.id} />,
     },
     { key: "caseType", header: "Case Type", render: (c) => CASE_TYPE_LABEL[c.caseType] },
     {
@@ -128,12 +132,7 @@ function ReviewerCasesTable() {
       key: "dueAt",
       header: "Due",
       sortable: true,
-      render: (c) => (
-        <span className="flex flex-wrap items-center gap-2">
-          {c.dueAt ? new Date(c.dueAt).toLocaleDateString() : "—"}
-          <DueBadge dueAt={c.dueAt} status={c.status} />
-        </span>
-      ),
+      render: (c) => <DueDate dueAt={c.dueAt} status={c.status} />,
     },
   ];
 
@@ -208,6 +207,23 @@ function ReviewerCasesTable() {
         sortBy={sortBy}
         sortDir={sortDir}
         onSortChange={onSortChange}
+        exportTitle="My cases"
+        fetchAllRows={() =>
+          fetchAllPages((p, size) =>
+            fetchCases({
+              status,
+              caseType: caseType || undefined,
+              createdFrom,
+              createdTo,
+              search: debouncedSearch || undefined,
+              sortBy,
+              sortDir,
+              organizationId: organizationId ?? undefined,
+              page: p,
+              pageSize: size,
+            }),
+          )
+        }
         onRowClick={(c) => router.push(`/portal/reviewer/cases/${c.id}`)}
       />
     </div>

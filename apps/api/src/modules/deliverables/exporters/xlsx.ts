@@ -2,7 +2,7 @@ import ExcelJS from "exceljs";
 import type { DeliverableContent, Section, TableSection } from "../content";
 import { formatPdfRef, parseMoney } from "../../workflow/formatting";
 import { parseRowDate } from "../qa";
-import { fieldsOf } from "./render-model";
+import { BS_FILL, fieldsOf, SHEET_STYLE, type SheetStyle } from "./render-model";
 import {
   calculateEstimate,
   type EstimateInputs,
@@ -15,8 +15,15 @@ import {
 // formulas so edits in Excel still recalculate.
 
 const FONT = "Times New Roman";
-const HEADER_FILL = "FFBDD6EE";
-const IDX_HEADER_FILL = "FF0066CC";
+
+// One palette for every service workbook (Excel only — DOCX/PDF keep the
+// reference colours from render-model): soft mint title bars with dark-green
+// text, a brand-green header row with white text, light mint banner rows.
+const BRAND = "FF00453A";
+const TITLE_FILL = "FFDCEFE7";
+const BAND_FILL = "FFEEF6F2";
+const HEADER_FILL = BRAND;
+const IDX_HEADER_FILL = BRAND;
 const MONEY_FMT = '"$"#,##0.00';
 const BORDER: Partial<ExcelJS.Borders> = {
   top: { style: "thin" },
@@ -27,17 +34,19 @@ const BORDER: Partial<ExcelJS.Borders> = {
 
 const TABULAR_START_COL = new Set(["LOI", "TC", "PRE", "PAIN", "RAD"]);
 
-function styleHeader(cell: ExcelJS.Cell, fill = HEADER_FILL, white = false) {
-  cell.font = { name: FONT, size: 11, bold: true, color: white ? { argb: "FFFFFFFF" } : undefined };
+function styleHeader(cell: ExcelJS.Cell, fill = HEADER_FILL) {
+  cell.font = { name: FONT, size: 11, bold: true, color: { argb: "FFFFFFFF" } };
   cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: fill } };
   cell.border = BORDER;
   cell.alignment = { wrapText: true, vertical: "middle", horizontal: "center" };
 }
 
-function styleBody(cell: ExcelJS.Cell) {
+function styleBody(cell: ExcelJS.Cell, center = false) {
   cell.font = { name: FONT, size: 11 };
   cell.border = BORDER;
-  cell.alignment = { wrapText: true, vertical: "top" };
+  cell.alignment = center
+    ? { wrapText: true, vertical: "middle", horizontal: "center" }
+    : { wrapText: true, vertical: "top" };
 }
 
 /** Real Excel date when the text is a single valid date; else the text. */
@@ -53,6 +62,7 @@ function writeTable(
   s: TableSection,
   startRow: number,
   startCol: number,
+  style?: SheetStyle,
 ) {
   const headers = [
     ...(s.serial ? ["S.NO"] : []),
@@ -81,7 +91,7 @@ function writeTable(
       const cell = ws.getCell(r, startCol);
       cell.value = row.banner;
       cell.font = { name: FONT, size: 11, bold: true, italic: true };
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDEEAF6" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: BAND_FILL } };
       cell.alignment = { wrapText: true, horizontal: "center" };
       cell.border = BORDER;
       r++;
@@ -89,9 +99,10 @@ function writeTable(
     }
     n++;
     let c = startCol;
+    const center = !!style?.center || content.service === "PL";
     if (s.serial) {
       ws.getCell(r, c).value = n;
-      styleBody(ws.getCell(r, c++));
+      styleBody(ws.getCell(r, c++), true);
     }
     s.columns.forEach((col, i) => {
       const cell = ws.getCell(r, c++);
@@ -111,13 +122,12 @@ function writeTable(
       } else {
         cell.value = raw;
       }
-      styleBody(cell);
+      styleBody(cell, center || col.type === "date");
     });
     if (s.pdfRefHeader) {
       const cell = ws.getCell(r, c);
       cell.value = formatPdfRef(row.pageRefs);
-      styleBody(cell);
-      cell.font = { name: FONT, size: 11, color: { argb: "FF000099" } };
+      styleBody(cell, true);
     }
     r++;
   }
@@ -141,12 +151,22 @@ function writeTable(
   return r;
 }
 
-function titleRow(ws: ExcelJS.Worksheet, text: string, col: number, span: number) {
-  const cell = ws.getCell(1, col);
+function titleRow(
+  ws: ExcelJS.Worksheet,
+  text: string,
+  col: number,
+  span: number,
+  fill?: string,
+  row = 1,
+) {
+  void fill; // per-service colours retired: every workbook uses the same title bar
+  const cell = ws.getCell(row, col);
   cell.value = text;
-  cell.font = { name: FONT, size: 14, bold: true };
-  if (span > 1) ws.mergeCells(1, col, 1, col + span - 1);
-  cell.alignment = { horizontal: "center" };
+  cell.font = { name: FONT, size: 14, bold: true, color: { argb: BRAND } };
+  if (span > 1) ws.mergeCells(row, col, row, col + span - 1);
+  cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+  cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: TITLE_FILL } };
+  cell.border = BORDER;
 }
 
 function billingSummary(wb: ExcelJS.Workbook, content: DeliverableContent) {
@@ -154,12 +174,11 @@ function billingSummary(wb: ExcelJS.Workbook, content: DeliverableContent) {
   const charges = content.sections.find((s) => s.id === "charges") as TableSection | undefined;
   const event = fieldsOf(content, "header").event?.value ?? "";
   [4, 34, 40, 16, 12].forEach((w, i) => (ws.getColumn(i + 1).width = w));
-  ws.getCell("B2").value = `${content.patient} - Billing Summary`;
-  ws.getCell("B2").font = { name: FONT, size: 14, bold: true };
-  ws.getCell("B4").value = event;
-  ws.getCell("B4").font = { name: FONT, size: 14, bold: true };
-  ws.getCell("B4").alignment = { wrapText: true };
-  ws.getCell("B6").value = "Total Medical Expenses";
+  titleRow(ws, `${content.patient} - Billing Summary`, 2, 3, BS_FILL.title, 2);
+  titleRow(ws, event, 2, 3, BS_FILL.title, 4);
+  ws.getRow(4).height = 32;
+  ws.getCell("B4").font = { name: FONT, size: 12, bold: true, underline: true };
+  titleRow(ws, "Total Medical Expenses", 2, 3, BS_FILL.totals, 6);
   ws.getCell("B6").font = { name: FONT, size: 12, bold: true };
 
   const rows = (charges?.rows ?? []).filter((r) => !r.banner);
@@ -172,8 +191,8 @@ function billingSummary(wb: ExcelJS.Workbook, content: DeliverableContent) {
   let r = summaryStart + providers.length + 4; // detail blocks start after summary + total + gap
   const providerTotalCell: Record<string, string> = {};
   for (const p of providers) {
-    ws.getCell(r, 2).value = p;
-    ws.getCell(r, 2).font = { name: FONT, bold: true };
+    titleRow(ws, p, 2, 4, BS_FILL.provider, r);
+    ws.getCell(r, 2).font = { name: FONT, size: 11, bold: true };
     r++;
     ["Date", "Service", "Amount", "PDF REF"].forEach((h, i) =>
       styleHeader(Object.assign(ws.getCell(r, i + 2), { value: h })),
@@ -300,7 +319,7 @@ function indexing(
     "Total Hrs Needed",
   ];
   h4.forEach((h, i) =>
-    styleHeader(Object.assign(est.getCell(p4 + 1, i + 1), { value: h }), IDX_HEADER_FILL, true),
+    styleHeader(Object.assign(est.getCell(p4 + 1, i + 1), { value: h }), IDX_HEADER_FILL),
   );
   const byType = new Map<string, { pages: number; focus: boolean }>();
   for (const r of rows) {
@@ -351,7 +370,7 @@ function indexing(
     const ws = wb.addWorksheet(name);
     [12, 26, 26, 12, 10, 7, 18, 18, 24, 14].forEach((w, i) => (ws.getColumn(i + 1).width = w));
     headers.forEach((h, i) =>
-      styleHeader(Object.assign(ws.getCell(1, i + 1), { value: h }), IDX_HEADER_FILL, true),
+      styleHeader(Object.assign(ws.getCell(1, i + 1), { value: h }), IDX_HEADER_FILL),
     );
     ordered.forEach((r, idx) => {
       keys.forEach((k, i) => {
@@ -389,7 +408,7 @@ function indexing(
   pivot.getCell(1, 1).value = "Sum of Page count";
   pivot.getCell(1, 1).font = { name: FONT, bold: true };
   ["Row Labels", "F", "NF", "Grand Total"].forEach((h, i) =>
-    styleHeader(Object.assign(pivot.getCell(2, i + 1), { value: h }), IDX_HEADER_FILL, true),
+    styleHeader(Object.assign(pivot.getCell(2, i + 1), { value: h }), IDX_HEADER_FILL),
   );
   const types = [...byType.keys()].sort();
   const last = rows.length + 1;
@@ -443,8 +462,9 @@ export async function renderXlsx(
       const startCol = TABULAR_START_COL.has(content.service) ? 3 : 1;
       if (startCol === 3) [4, 4].forEach((w, i) => (ws.getColumn(i + 1).width = w));
       const span = t.columns.length + (t.serial ? 1 : 0) + (t.pdfRefHeader ? 1 : 0);
-      titleRow(ws, `${content.patient} - ${content.title}`, startCol, span);
-      writeTable(ws, content, { ...t, serial: true }, 3, startCol);
+      const style = SHEET_STYLE[content.service];
+      titleRow(ws, `${content.patient} - ${content.title}`, startCol, span, style?.title);
+      writeTable(ws, content, { ...t, serial: content.service !== "PL" }, 3, startCol, style);
     }
   }
   const out = await wb.xlsx.writeBuffer();

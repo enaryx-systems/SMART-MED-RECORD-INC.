@@ -6,11 +6,10 @@ import type { CaseStatus, LineStatus } from "@prisma/client";
 export type CaseEvent =
   | { type: "SUBMIT"; hasRecords: boolean; serviceCount: number }
   | { type: "RECORDS_UPLOADED" }
-  | { type: "SEND_ESTIMATE"; estimateSaved: boolean }
-  | { type: "APPROVE" }
-  | { type: "DECLINE"; reason: string }
   | { type: "START_PROCESSING"; allLinesAssigned: boolean }
   | { type: "SYNC_LINES"; lineStatuses: LineStatus[] }
+  /** The coordinator's "Send to client": publishes deliverables, files and invoice. */
+  | { type: "SEND_TO_CLIENT" }
   | { type: "FOLLOW_UP_DUE" }
   | { type: "INVOICE_OVERDUE" }
   | { type: "INVOICE_PAID"; openRevisions: number }
@@ -20,14 +19,12 @@ export type CaseEvent =
 
 export type SideEffect =
   | "EMAIL_RECORDS_RECEIVED"
-  | "EMAIL_APPROVAL_REQUEST"
   | "EMAIL_ASSIGNMENT"
   | "EMAIL_DELIVERY"
   | "EMAIL_FOLLOW_UP"
   | "EMAIL_ON_HOLD"
   | "EMAIL_PAYMENT_REMINDER"
   | "CREATE_ORDER_LINES"
-  | "RECORD_APPROVAL"
   | "LOCK_RELEASES";
 
 export interface CaseState {
@@ -71,17 +68,35 @@ const LINE_RANK: Record<LineStatus, number> = {
   RELEASED: 4,
 };
 
-/** The case stage implied by its lines (the slowest line decides). */
+/**
+ * The case stage implied by its lines (the slowest line decides). Once every
+ * line is released the case waits in FINAL_AUDIT ("ready to send"): delivery
+ * is the coordinator's explicit Send to client, never automatic.
+ */
 export function stageFromLines(lineStatuses: LineStatus[]): CaseStatus | null {
   if (lineStatuses.length === 0) return null;
   const min = Math.min(...lineStatuses.map((s) => LINE_RANK[s]));
-  if (min >= 4) return "DELIVERED";
   if (min >= 3) return "FINAL_AUDIT";
   if (min >= 2) return "UNDER_REVIEW";
   return "IN_PROCESSING";
 }
 
 const PRODUCTION_STAGES = new Set<CaseStatus>(["IN_PROCESSING", "UNDER_REVIEW", "FINAL_AUDIT"]);
+/** Records are in and production hasn't started. */
+const STARTABLE = new Set<CaseStatus>([
+  "RECORDS_RECEIVED",
+  "AWAITING_APPROVAL",
+  "APPROVED_ASSIGNED",
+]);
+/** Submitted and not yet delivered: Send to client may deliver from here. */
+const SENDABLE = new Set<CaseStatus>([
+  "RECORDS_REQUESTED",
+  "RECORDS_RECEIVED",
+  "AWAITING_APPROVAL",
+  "APPROVED_ASSIGNED",
+  ...PRODUCTION_STAGES,
+]);
+export const DELIVERED_STAGES = new Set<CaseStatus>(["DELIVERED", "FOLLOW_UP", "PAYMENT_PENDING"]);
 
 export function transitionCase(state: CaseState, event: CaseEvent): TransitionResult {
   const { status } = state;
@@ -101,22 +116,10 @@ export function transitionCase(state: CaseState, event: CaseEvent): TransitionRe
         ? to("RECORDS_RECEIVED", ["EMAIL_RECORDS_RECEIVED"])
         : to(status);
 
-    case "SEND_ESTIMATE":
-      if (status !== "RECORDS_RECEIVED") return fail("Records must be received first.");
-      if (!event.estimateSaved) return fail("Save the estimate before sending it.");
-      return to("AWAITING_APPROVAL", ["EMAIL_APPROVAL_REQUEST"]);
-
-    case "APPROVE":
-      if (status !== "AWAITING_APPROVAL") return fail("There is no estimate awaiting approval.");
-      return to("APPROVED_ASSIGNED", ["RECORD_APPROVAL"]);
-
-    case "DECLINE":
-      if (status !== "AWAITING_APPROVAL") return fail("There is no estimate awaiting approval.");
-      if (!event.reason.trim()) return fail("A reason is required to decline.");
-      return to("ON_HOLD", ["EMAIL_ON_HOLD"], status);
-
     case "START_PROCESSING":
-      if (status !== "APPROVED_ASSIGNED") return fail("The estimate has not been approved.");
+      // No client approval step: processing starts once records are in.
+      // (AWAITING_APPROVAL / APPROVED_ASSIGNED only exist on older cases.)
+      if (!STARTABLE.has(status)) return fail("Records must be received before processing starts.");
       if (!event.allLinesAssigned)
         return fail("Every service needs a producer, reviewer and auditor.");
       return to("IN_PROCESSING", ["EMAIL_ASSIGNMENT"]);
@@ -124,10 +127,19 @@ export function transitionCase(state: CaseState, event: CaseEvent): TransitionRe
     case "SYNC_LINES": {
       if (!PRODUCTION_STAGES.has(status)) return to(status);
       const stage = stageFromLines(event.lineStatuses);
-      if (!stage) return to(status);
-      return stage === "DELIVERED"
-        ? to("DELIVERED", ["LOCK_RELEASES", "EMAIL_DELIVERY"])
-        : to(stage);
+      return to(stage ?? status);
+    }
+
+    case "SEND_TO_CLIENT": {
+      // Sending again after delivery shares newly added files / revisions.
+      if (DELIVERED_STAGES.has(status)) return to(status, ["EMAIL_DELIVERY"]);
+      if (!SENDABLE.has(status))
+        return fail(
+          status === "ON_HOLD"
+            ? "Resume the case before sending it."
+            : "This case can't be sent to the client now.",
+        );
+      return to("DELIVERED", ["LOCK_RELEASES", "EMAIL_DELIVERY"]);
     }
 
     case "FOLLOW_UP_DUE":
@@ -169,6 +181,8 @@ export type LineEvent =
   | { type: "PASS" }
   | { type: "RETURN"; notes: string }
   | { type: "RELEASE"; qaPassed: boolean }
+  /** Send to client releases every line as it stands (no review gate). */
+  | { type: "FORCE_RELEASE" }
   | { type: "REQUEST_REVISION" }
   | { type: "DATA_CHANGED" };
 
@@ -203,6 +217,9 @@ export function transitionLine(status: LineStatus, event: LineEvent): LineResult
       if (status !== "FINAL_AUDIT") return no("This service is not in final audit.");
       if (!event.qaPassed) return no("The QA checklist must pass before release.");
       return ok("RELEASED");
+    case "FORCE_RELEASE":
+      if (status === "RELEASED") return no("This service is already released.");
+      return ok("RELEASED");
     case "REQUEST_REVISION":
       return status === "RELEASED"
         ? ok("REVISION_REQUESTED")
@@ -214,7 +231,9 @@ export function transitionLine(status: LineStatus, event: LineEvent): LineResult
 
 /** Which line statuses each staff role may edit content in. */
 export function canEditLine(role: string, status: LineStatus): boolean {
-  if (role === "ADMIN") return status !== "RELEASED";
+  // Admins can keep correcting after a send: editing a released line starts
+  // the next version, which goes out with the next "Send to client".
+  if (role === "ADMIN") return true;
   if (role === "PRODUCER") return EDITABLE_BY_PRODUCER.has(status);
   if (role === "REVIEWER") return status === "UNDER_REVIEW";
   if (role === "AUDITOR") return status === "FINAL_AUDIT";

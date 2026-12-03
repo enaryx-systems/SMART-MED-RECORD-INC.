@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { RotateCcw, SlidersHorizontal } from "lucide-react";
-import { Button } from "@/components/portal/button";
+import { Button, Chip, IconButton } from "@/components/portal/button";
 import {
   CASE_STATUSES,
   CASE_TYPE_LABEL,
@@ -90,26 +90,22 @@ export function CaseFilterPanel({
 
   return (
     <div className="relative" ref={ref}>
-      <button
-        type="button"
+      <IconButton
+        label="Filters"
         onClick={() => setOpen((v) => !v)}
-        aria-label="Filters"
-        className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors duration-fast ${
-          open || activeCount > 0
-            ? "bg-mint/70 text-emerald"
-            : "text-ink/50 hover:bg-mint/40 hover:text-ink"
-        }`}
+        aria-expanded={open}
+        tone={open || activeCount > 0 ? "active" : "default"}
       >
         <SlidersHorizontal size={16} />
         {activeCount > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-emerald text-[10px] font-bold text-white">
+          <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-emerald text-2xs font-bold text-white">
             {activeCount}
           </span>
         )}
-      </button>
+      </IconButton>
 
       {open && (
-        <div className="absolute right-0 top-[calc(100%+8px)] z-dropdown w-[760px] max-w-[94vw] overflow-hidden rounded-2xl border-[1.5px] border-pine/30 bg-white shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]">
+        <div className="portal-popover absolute right-0 top-[calc(100%+8px)] z-dropdown w-[760px] max-w-[94vw] overflow-hidden">
           <div className="grid grid-cols-2 divide-x divide-y divide-mint sm:grid-cols-4 sm:divide-y-0">
             <div className="p-4">
               <div className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-emerald">
@@ -126,7 +122,7 @@ export function CaseFilterPanel({
                       type="checkbox"
                       checked={draft.statuses.includes(s)}
                       onChange={() => setDraft((d) => ({ ...d, statuses: toggle(d.statuses, s) }))}
-                      className="h-4 w-4 rounded border-2 border-pine/40 accent-emerald"
+                      className="portal-checkbox"
                     />
                     {STATUS_LABEL[s]}
                   </label>
@@ -150,7 +146,7 @@ export function CaseFilterPanel({
                       onChange={() =>
                         setDraft((d) => ({ ...d, caseTypes: toggle(d.caseTypes, opt.value) }))
                       }
-                      className="h-4 w-4 rounded border-2 border-pine/40 accent-emerald"
+                      className="portal-checkbox"
                     />
                     <span className="truncate">{opt.label}</span>
                   </label>
@@ -177,7 +173,7 @@ export function CaseFilterPanel({
                       onChange={() =>
                         setDraft((d) => ({ ...d, ownerIds: toggle(d.ownerIds, opt.value) }))
                       }
-                      className="h-4 w-4 rounded border-2 border-pine/40 accent-emerald"
+                      className="portal-checkbox"
                     />
                     <span className="truncate">{opt.label}</span>
                   </label>
@@ -204,7 +200,7 @@ export function CaseFilterPanel({
                       onChange={() =>
                         setDraft((d) => ({ ...d, reviewerIds: toggle(d.reviewerIds, opt.value) }))
                       }
-                      className="h-4 w-4 rounded border-2 border-pine/40 accent-emerald"
+                      className="portal-checkbox"
                     />
                     <span className="truncate">{opt.label}</span>
                   </label>
@@ -220,34 +216,24 @@ export function CaseFilterPanel({
             </div>
             <div className="flex flex-wrap gap-1.5">
               {CREATED_RANGE_OPTIONS.map((opt) => (
-                <button
+                <Chip
                   key={opt.value || "all"}
-                  type="button"
+                  active={draft.createdRange === opt.value && !draft.createdMonth}
                   onClick={() =>
                     setDraft((d) => ({ ...d, createdRange: opt.value, createdMonth: null }))
                   }
-                  className={`rounded-full border-2 px-3 py-1.5 text-xs font-semibold transition-colors duration-fast ${
-                    draft.createdRange === opt.value && !draft.createdMonth
-                      ? "border-emerald bg-emerald text-white"
-                      : "border-pine/20 text-ink/70 hover:bg-mint/40"
-                  }`}
                 >
                   {opt.label}
-                </button>
+                </Chip>
               ))}
               {monthOptions.map((key) => (
-                <button
+                <Chip
                   key={key}
-                  type="button"
+                  active={draft.createdMonth === key}
                   onClick={() => setDraft((d) => ({ ...d, createdMonth: key, createdRange: "" }))}
-                  className={`rounded-full border-2 px-3 py-1.5 text-xs font-semibold transition-colors duration-fast ${
-                    draft.createdMonth === key
-                      ? "border-emerald bg-emerald text-white"
-                      : "border-pine/20 text-ink/70 hover:bg-mint/40"
-                  }`}
                 >
                   {monthKeyLabel(key)}
-                </button>
+                </Chip>
               ))}
             </div>
           </div>

@@ -209,7 +209,7 @@ export interface Lead {
   caseVolume: string | null;
   message: string | null;
   source: string;
-  status: "NEW" | "CONTACTED" | "CONVERTED" | "LOST";
+  status: "NEW" | "CONTACTED" | "CONVERTED" | "LOST" | "REJECTED";
   notes: string | null;
   createdAt: string;
 }

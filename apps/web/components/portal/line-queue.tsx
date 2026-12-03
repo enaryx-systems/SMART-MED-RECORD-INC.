@@ -2,18 +2,70 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Inbox } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { fetchQueue } from "@/lib/api/workflow";
 import { lineHref } from "@/lib/auth/role-routes";
 import { SERVICE_BY_CODE } from "@/lib/data/service-catalog";
-import { usDate } from "@/lib/types/deliverable";
 import { PageHeader } from "@/components/portal/page-header";
 import { StatCard } from "@/components/portal/stat-card";
 import { LineStatusPill } from "@/components/portal/line-status-pill";
-import { DueBadge } from "@/components/portal/due-badge";
+import { buttonClass } from "@/components/portal/button";
+import { DataTable, type DataTableColumn } from "@/components/portal/data-table";
+import { DueDate } from "@/components/portal/tag";
 
-const card =
-  "rounded-2xl border-[1.5px] border-pine/30 bg-white p-6 shadow-[0_16px_36px_rgba(0,69,58,0.16),0_4px_10px_rgba(0,69,58,0.08)]";
+type QueueLine = NonNullable<Awaited<ReturnType<typeof fetchQueue>>>["active"][number];
+
+const caseColumn: DataTableColumn<QueueLine> = {
+  key: "case",
+  header: "Case",
+  value: (l) => l.case.caseNumber,
+  render: (l) => (
+    <>
+      <div className="font-semibold text-pine">{l.case.caseNumber}</div>
+      <div className="text-xs text-ink/60">{l.case.matterName}</div>
+      {l.case.organization && <div className="text-xs text-ink/40">{l.case.organization.name}</div>}
+    </>
+  ),
+};
+const serviceColumn: DataTableColumn<QueueLine> = {
+  key: "service",
+  header: "Service",
+  value: (l) => SERVICE_BY_CODE[l.service].name,
+  filter: true,
+  render: (l) => (
+    <>
+      <div className="font-semibold text-ink">{SERVICE_BY_CODE[l.service].name}</div>
+      <div className="text-xs text-ink/50">{SERVICE_BY_CODE[l.service].trackerCode}</div>
+    </>
+  ),
+};
+const statusColumn: DataTableColumn<QueueLine> = {
+  key: "status",
+  header: "Status",
+  value: (l) => l.status,
+  filter: true,
+  render: (l) => <LineStatusPill status={l.status} />,
+};
+
+const activeColumns: DataTableColumn<QueueLine>[] = [
+  caseColumn,
+  serviceColumn,
+  statusColumn,
+  {
+    key: "pages",
+    header: "Pages",
+    value: (l) => l.case.mmrPageCount || null,
+    render: (l) => l.case.mmrPageCount || "—",
+    align: "right",
+  },
+  {
+    key: "due",
+    header: "Due",
+    value: (l) => l.case.dueAt ?? "",
+    render: (l) => <DueDate dueAt={l.case.dueAt} status={l.case.status} />,
+  },
+];
+const doneColumns: DataTableColumn<QueueLine>[] = [caseColumn, serviceColumn, statusColumn];
 
 const COPY = {
   producer: {
@@ -65,96 +117,41 @@ export function LineQueue({ as }: { as: "producer" | "reviewer" | "auditor" }) {
         </p>
       )}
 
-      <div className={card}>
-        <h3 className="mb-4 text-lg font-semibold text-pine">Active</h3>
-        {isLoading ? (
-          <p className="text-sm text-ink/50">Loading…</p>
-        ) : active.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 py-10 text-ink/50">
-            <Inbox size={28} />
-            <p className="text-sm">{copy.empty}</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-mint text-left text-[11px] font-bold uppercase tracking-wide text-ink/50">
-                  <th className="px-3 py-2">Case</th>
-                  <th className="px-3 py-2">Service</th>
-                  <th className="px-3 py-2">Status</th>
-                  <th className="px-3 py-2">Pages</th>
-                  <th className="px-3 py-2">Due</th>
-                  <th className="px-3 py-2" />
-                </tr>
-              </thead>
-              <tbody>
-                {active.map((l) => (
-                  <tr key={l.id} className="border-b border-mint/60 last:border-0">
-                    <td className="px-3 py-3">
-                      <div className="font-semibold text-pine">{l.case.caseNumber}</div>
-                      <div className="text-xs text-ink/60">{l.case.matterName}</div>
-                      {l.case.organization && (
-                        <div className="text-[11px] text-ink/40">{l.case.organization.name}</div>
-                      )}
-                    </td>
-                    <td className="px-3 py-3">
-                      <div className="font-semibold text-ink">
-                        {SERVICE_BY_CODE[l.service].name}
-                      </div>
-                      <div className="text-[11px] text-ink/50">
-                        {SERVICE_BY_CODE[l.service].trackerCode}
-                      </div>
-                    </td>
-                    <td className="px-3 py-3">
-                      <LineStatusPill status={l.status} />
-                    </td>
-                    <td className="px-3 py-3 text-xs text-ink/70">{l.case.mmrPageCount || "—"}</td>
-                    <td className="px-3 py-3 text-xs">
-                      <div>{usDate(l.case.dueAt)}</div>
-                      {l.case.dueAt && <DueBadge dueAt={l.case.dueAt} status={l.case.status} />}
-                    </td>
-                    <td className="px-3 py-3 text-right">
-                      <Link
-                        href={lineHref(l.id)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-pine px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald"
-                      >
-                        {as === "producer" && l.status === "NOT_STARTED"
-                          ? "Acknowledge"
-                          : as === "producer"
-                            ? "Work on it"
-                            : as === "reviewer"
-                              ? "Review"
-                              : "Audit"}
-                        <ArrowRight size={12} />
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+      <DataTable
+        title="Active"
+        columns={activeColumns}
+        rows={active}
+        rowKey={(l) => l.id}
+        isLoading={isLoading}
+        emptyLabel={copy.empty}
+        defaultSort={{ key: "due", dir: "asc" }}
+        renderActions={(l) => (
+          <Link href={lineHref(l.id)} className={buttonClass({ size: "sm" })}>
+            {as === "producer" && l.status === "NOT_STARTED"
+              ? "Acknowledge"
+              : as === "producer"
+                ? "Work on it"
+                : as === "reviewer"
+                  ? "Review"
+                  : "Audit"}
+            <ArrowRight size={12} />
+          </Link>
         )}
-      </div>
+      />
 
       {(data?.done.length ?? 0) > 0 && (
-        <div className={card}>
-          <h3 className="mb-3 text-lg font-semibold text-pine">Recently moved on</h3>
-          <ul className="divide-y divide-mint text-sm">
-            {data!.done.map((l) => (
-              <li key={l.id} className="flex flex-wrap items-center gap-3 py-2">
-                <span className="font-semibold text-pine">{l.case.caseNumber}</span>
-                <span className="text-ink/70">{SERVICE_BY_CODE[l.service].name}</span>
-                <LineStatusPill status={l.status} />
-                <Link
-                  href={lineHref(l.id)}
-                  className="ml-auto text-xs font-semibold text-emerald hover:underline"
-                >
-                  Open
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <DataTable
+          title="Recently moved on"
+          columns={doneColumns}
+          rows={data!.done}
+          rowKey={(l) => l.id}
+          pageSize={10}
+          renderActions={(l) => (
+            <Link href={lineHref(l.id)} className={buttonClass({ variant: "link", size: "sm" })}>
+              Open
+            </Link>
+          )}
+        />
       )}
     </div>
   );
