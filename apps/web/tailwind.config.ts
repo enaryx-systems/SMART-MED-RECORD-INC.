@@ -77,7 +77,7 @@ export default {
         },
       },
       animation: {
-        "step-in": "step-in 0.25s ease both",
+        "step-in": "step-in 0.25s ease backwards",
         rise: "rise 0.65s ease both",
         "trust-scroll": "trust-scroll 38s linear infinite",
       },

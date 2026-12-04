@@ -218,6 +218,74 @@ export function MissingRecordsCard({
     </tr>
   );
 
+  // Phones: the same fields stacked, each with its heading.
+  const label = "mb-1 block text-xs font-semibold text-ink/70";
+  const addForm = staff && (
+    <div className="space-y-3 p-4">
+      <p className="text-sm font-semibold text-pine">Add a missing record</p>
+      <div className="grid grid-cols-2 gap-3">
+        <label className="block">
+          <span className={label}>Date / period</span>
+          <Input
+            placeholder="06/16/2025"
+            value={draft.period}
+            onChange={(e) => setDraft({ ...draft, period: e.target.value })}
+          />
+        </label>
+        <label className="block">
+          <span className={label}>PDF ref</span>
+          <Input
+            placeholder="4-6"
+            value={draft.refs}
+            onChange={(e) => setDraft({ ...draft, refs: e.target.value })}
+          />
+        </label>
+      </div>
+      <label className="block">
+        <span className={label}>Provider / facility</span>
+        <Input
+          placeholder="Unknown"
+          value={draft.provider}
+          onChange={(e) => setDraft({ ...draft, provider: e.target.value })}
+        />
+      </label>
+      <label className="block">
+        <span className={label}>What records are needed</span>
+        <Input
+          placeholder="Traffic Collision Report"
+          value={draft.needed}
+          onChange={(e) => setDraft({ ...draft, needed: e.target.value })}
+        />
+      </label>
+      <div>
+        <span className={label}>Certainty</span>
+        <Dropdown
+          aria-label="Certainty"
+          value={draft.certainty}
+          onChange={(v) => setDraft({ ...draft, certainty: v as MissingRecord["certainty"] })}
+          options={[
+            { value: "PROBABLE", label: "Probable" },
+            { value: "CONFIRMATORY", label: "Confirmatory" },
+          ]}
+        />
+      </div>
+      <label className="block">
+        <span className={label}>Statement</span>
+        <Input
+          value={draft.statement}
+          onChange={(e) => setDraft({ ...draft, statement: e.target.value })}
+        />
+      </label>
+      <Button
+        className="w-full"
+        disabled={!draft.period || draft.needed.length < 2 || add.isPending}
+        onClick={() => add.mutate()}
+      >
+        <Plus size={14} /> {add.isPending ? "Adding…" : "Add missing record"}
+      </Button>
+    </div>
+  );
+
   return (
     <div className="space-y-2">
       <DataTable
@@ -244,6 +312,7 @@ export function MissingRecordsCard({
         rowKey={(m) => m.id}
         emptyLabel="No missing records."
         footerRow={addRow || undefined}
+        mobileFooter={addForm || undefined}
         renderActions={(m) => (
           <span className="flex justify-end gap-2">
             {!staff && m.status !== "RECEIVED" && (

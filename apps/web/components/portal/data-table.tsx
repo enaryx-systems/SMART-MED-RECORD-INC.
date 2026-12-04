@@ -122,6 +122,7 @@ export function DataTable<T>({
   onRowClick,
   renderActions,
   footerRow,
+  mobileFooter,
   isLoading = false,
   emptyLabel = "Nothing to show yet.",
   selectedIds,
@@ -158,6 +159,8 @@ export function DataTable<T>({
   renderActions?: (row: T) => ReactNode;
   /** Optional totals row rendered in <tfoot>. */
   footerRow?: ReactNode;
+  /** Phone version of `footerRow` (e.g. a stacked, labelled add form); falls back to footerRow. */
+  mobileFooter?: ReactNode;
   isLoading?: boolean;
   emptyLabel?: string;
   selectedIds?: Set<string>;
@@ -478,12 +481,16 @@ export function DataTable<T>({
             ))}
           </ul>
         )}
-        {footerRow && (
-          <div className="overflow-x-auto border-t border-pine/10">
-            <table className="w-full text-sm">
-              <tfoot>{footerRow}</tfoot>
-            </table>
-          </div>
+        {mobileFooter ? (
+          <div className="border-t border-pine/10">{mobileFooter}</div>
+        ) : (
+          footerRow && (
+            <div className="overflow-x-auto border-t border-pine/10">
+              <table className="w-full text-sm">
+                <tfoot>{footerRow}</tfoot>
+              </table>
+            </div>
+          )
         )}
       </div>
 
