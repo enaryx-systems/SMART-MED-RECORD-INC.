@@ -155,12 +155,14 @@ pnpm run build    # next build (output: standalone)
   every `/portal/*` request to `/` and the header/footer drop their portal links; set to `true`
   (and redeploy) once the API is hosted. `middleware.ts` also only runs `clerkMiddleware()` when
   the flag is on, so the marketing build needs no Clerk keys.
-- **`apps/api` is hosted on Render** via the root [render.yaml](render.yaml) Blueprint: the API
-  runs from `apps/api/Dockerfile` (auto-deploys from `development`), with a Render Postgres
-  database and a persistent disk for uploaded records (`UPLOAD_ROOT=/var/data/uploads`). Secrets
-  (`CLERK_SECRET_KEY`, `FRONTEND_URL`, `APP_URL`, SendGrid) are entered in the Render dashboard,
-  never committed. The container never runs migrations — apply them from a machine with
-  `DATABASE_URL=<Render external URL> pnpm --dir apps/api exec prisma migrate deploy`. Starting
+- **`apps/api` is hosted on Render (free plan)** via the root [render.yaml](render.yaml) Blueprint:
+  the API runs from `apps/api/Dockerfile` (auto-deploys from `development`). The database and
+  uploaded records live in a free **Supabase** project — Postgres via the Session pooler URL, files
+  in a private `case-records` bucket through Supabase Storage's S3-compatible endpoint (`S3_*` /
+  `AWS_*` env vars). Secrets are entered in the Render dashboard, never committed. Free-tier limits
+  (API sleeps when idle, 512 MB, Supabase pauses/no backups) make this a testing setup; the plan is
+  paid Render or AWS before real patient records. The container never runs migrations — apply them
+  with `DATABASE_URL=<Supabase URL> pnpm --dir apps/api exec prisma migrate deploy`. Starting
   logins for a fresh database come from `pnpm --dir apps/api run accounts:create` (one per role,
   random passwords, printed once); `seed.ts` is demo data for local use only.
 - CI (`.github/workflows/quality-gate.yml`) covers policy checks, lint/typecheck, build, dependency

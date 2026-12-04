@@ -1,37 +1,45 @@
-# Render Blueprint for the API + its database (Dashboard → New → Blueprint →
-# pick this repo). The web app stays on Vercel; set its NEXT_PUBLIC_API_URL to
-# this service's URL + /api. Values marked `sync: false` are prompted for when
-# the Blueprint is created — they are never stored in git.
-databases:
-  - name: smart-med-db
-    plan: basic-256mb
-    region: oregon
-    databaseName: smartmed
-    user: smartmed
-    postgresMajorVersion: "16"
-
+# Render Blueprint for the API (Dashboard → New → Blueprint → pick this repo).
+#
+# FREE setup: the API runs on Render's free plan; the database AND uploaded
+# records live in a free Supabase project (Postgres + Storage via its
+# S3-compatible endpoint). Limits: the free API sleeps after ~15 min idle
+# (first request then takes ~1 min) and has 512 MB memory; Supabase's free
+# project pauses after a week without activity and has no backups. Fine for
+# testing and demos — move to paid plans (or AWS) before real patient records.
+#
+# The web app stays on Vercel; set its NEXT_PUBLIC_API_URL to this service's
+# URL + /api. Values marked `sync: false` are prompted for when the Blueprint
+# is created — they are never stored in git.
 services:
   - type: web
     name: smart-med-api
     runtime: docker
-    plan: starter # a persistent disk (uploaded records) needs a paid plan
+    plan: free
     region: oregon
     branch: development
     dockerContext: .
     dockerfilePath: ./apps/api/Dockerfile
     healthCheckPath: /docs
-    # Uploaded case records live here (S3_BUCKET unset → local disk).
-    disk:
-      name: uploads
-      mountPath: /var/data
-      sizeGB: 5
     envVars:
+      # Supabase → Project Settings → Database → Connection string →
+      # "Session pooler" (IPv4, port 5432), with your database password filled in.
       - key: DATABASE_URL
-        fromDatabase:
-          name: smart-med-db
-          property: connectionString
-      - key: UPLOAD_ROOT
-        value: /var/data/uploads
+        sync: false
+      # Supabase → Storage → S3 Connection. Bucket: create one named
+      # "case-records" (private). Endpoint looks like
+      # https://<project-ref>.supabase.co/storage/v1/s3
+      - key: S3_BUCKET
+        value: case-records
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_REGION
+        sync: false
+      - key: S3_FORCE_PATH_STYLE
+        value: "true"
+      - key: AWS_ACCESS_KEY_ID # Supabase S3 access key ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY # Supabase S3 secret access key
+        sync: false
       - key: FRONTEND_URL # the Vercel site, e.g. https://your-app.vercel.app (CORS)
         sync: false
       - key: APP_URL # same URL — used for links in emails
