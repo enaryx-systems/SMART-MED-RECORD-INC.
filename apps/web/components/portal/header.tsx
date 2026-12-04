@@ -26,7 +26,7 @@ export function PortalHeader({ user, onLogout }: { user: AuthUser; onLogout: () 
   }, [open]);
 
   return (
-    <header className="flex h-16 shrink-0 items-stretch border-b border-pine/10 bg-white">
+    <header className="relative flex h-16 shrink-0 items-stretch border-b border-pine/10 bg-white">
       <div className="flex shrink-0 items-center gap-1 overflow-hidden pl-2 pr-3 sm:pl-3 lg:w-64 lg:gap-0 lg:p-0">
         <button
           type="button"
@@ -36,25 +36,28 @@ export function PortalHeader({ user, onLogout }: { user: AuthUser; onLogout: () 
         >
           <Menu size={20} />
         </button>
-        {/* On desktop the icon sits in an 80px box = the sidebar rail, so it lines up with the nav icons. */}
-        <span className="flex shrink-0 items-center justify-center lg:w-20">
+        {/* Phones/tablets: logo centred in the header. Desktop: the icon sits in
+            an 80px box = the sidebar rail, so it lines up with the nav icons. */}
+        <span className="flex items-center max-lg:absolute max-lg:left-1/2 max-lg:top-1/2 max-lg:-translate-x-1/2 max-lg:-translate-y-1/2 max-lg:gap-1">
+          <span className="flex shrink-0 items-center justify-center lg:w-20">
+            <Image
+              src="/images/brand/white_bg_logo-removebg-preview.png"
+              alt="Smart Med Records"
+              width={453}
+              height={503}
+              priority
+              className="h-8 w-auto object-contain sm:h-9"
+            />
+          </span>
           <Image
-            src="/images/brand/white_bg_logo-removebg-preview.png"
-            alt="Smart Med Records"
-            width={453}
-            height={503}
+            src="/images/brand/white_bg_text-removebg-preview.png"
+            alt="Smart Med Records Inc."
+            width={936}
+            height={267}
             priority
-            className="h-8 w-auto object-contain sm:h-9"
+            className="h-7 w-auto object-contain min-[400px]:h-9 lg:-ml-2"
           />
         </span>
-        <Image
-          src="/images/brand/white_bg_text-removebg-preview.png"
-          alt="Smart Med Records Inc."
-          width={936}
-          height={267}
-          priority
-          className="h-7 w-auto object-contain min-[400px]:h-9 lg:-ml-2"
-        />
       </div>
       <div className="flex flex-1 items-center justify-end gap-1.5 px-3 sm:gap-2 sm:px-5 lg:px-6">
         {user.role === "ADMIN" && <NotificationBell />}
