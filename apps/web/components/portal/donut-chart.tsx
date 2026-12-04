@@ -54,7 +54,7 @@ export function DonutChart({
               })}
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-h5 font-medium tabular-nums text-ink">{total}</span>
+          <span className="text-xl font-medium tabular-nums text-ink sm:text-h5">{total}</span>
           <span className="text-2xs uppercase tracking-wide text-ink/45">{totalLabel}</span>
         </div>
       </div>

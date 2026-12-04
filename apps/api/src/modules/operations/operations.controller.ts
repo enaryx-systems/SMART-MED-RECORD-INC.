@@ -25,6 +25,11 @@ import { Public } from "../../common/auth/public.decorator";
 import type { AuthUser } from "../../common/auth/auth-user";
 import type { PageQuery } from "../../common/pagination/pagination";
 import { OperationsService, PORTAL_REGISTRATION } from "./operations.service";
+import { REPORT_RANGES, type ReportRange } from "./reports";
+
+class ReportsQuery {
+  @IsOptional() @IsIn(REPORT_RANGES) range?: ReportRange;
+}
 
 class MissingRecordDto {
   @IsString() @MinLength(1) @MaxLength(100) period!: string;
@@ -258,7 +263,7 @@ export class OperationsController {
 
   @Roles(Role.ADMIN)
   @Get("admin/reports")
-  reports() {
-    return this.ops.reports();
+  reports(@Query() query: ReportsQuery) {
+    return this.ops.reports(query.range);
   }
 }

@@ -13,6 +13,7 @@ import type {
   PortalSettings,
   QaCheck,
   QueueLine,
+  ReportRange,
   Reports,
   StaffOption,
 } from "@/lib/types/deliverable";
@@ -241,7 +242,8 @@ export const fetchAuditLog = (page = 1, action?: string) =>
   );
 export const fetchEmailLog = (page = 1) =>
   request<Paginated<EmailLogEntry>>(`/admin/email-log?page=${page}&pageSize=50`);
-export const fetchReports = () => request<Reports>(`/admin/reports`);
+export const fetchReports = (range: ReportRange = "all") =>
+  request<Reports>(`/admin/reports?range=${range}`);
 
 // Fill a deliverable's template rows from the case's Indexing table.
 export const PREFILL_SERVICES = new Set([

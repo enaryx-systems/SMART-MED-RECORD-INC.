@@ -493,7 +493,104 @@ export function IndexingCard({ caseId, editable }: { caseId: string; editable: b
           ]}
         />
       </div>
-      <div className="mt-2 max-h-[60vh] overflow-auto rounded-xl border border-pine/20">
+      {/* Phones: one card per indexed document. */}
+      <ul className="mt-2 space-y-2.5 md:hidden">
+        {rows.length === 0 && (
+          <li className="rounded-xl border border-pine/15 bg-white px-3 py-6 text-center text-sm text-ink/50">
+            No documents indexed yet.
+          </li>
+        )}
+        {rows.map((e) => {
+          const coder = (e.codedById && coderName.get(e.codedById)) || "";
+          const details: [string, React.ReactNode][] = [
+            ["Provider", e.provider],
+            [
+              "Document",
+              <>
+                {e.occurrence}
+                {e.occurrenceDetail && <div className="text-ink/50">{e.occurrenceDetail}</div>}
+              </>,
+            ],
+            ["Pages", e.pageCount],
+            ["Handwritten", e.handwritten],
+            ["Duplicate of", e.duplicateOf],
+            ["Comment", e.generalComment],
+            ["Coded by", coder],
+          ];
+          return (
+            <li
+              key={e.id}
+              className={`rounded-xl border border-pine/15 p-3 shadow-panel ${
+                editingId === e.id
+                  ? "bg-gold/10"
+                  : e.duplicateOf
+                    ? "bg-ink/5 text-ink/50"
+                    : "bg-white"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold tabular-nums text-ink">
+                  {e.dateUnknown || !e.date ? "00/00/0000" : usDate(e.date)}
+                </span>
+                <span className="rounded bg-yellow-100 px-1.5 py-0.5 text-xs font-semibold">
+                  {e.focus ? "F" : "NF"}
+                </span>
+              </div>
+              <dl className="mt-2 grid grid-cols-[minmax(0,35%)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
+                <dt className="text-xs font-medium text-ink/50">PDF ref</dt>
+                <dd className="min-w-0 break-words">
+                  {data.mmrPageCount > 0 ? (
+                    <Button
+                      variant="link"
+                      size="sm"
+                      className="!text-[#000099]"
+                      onClick={() =>
+                        split.open({ caseId, pageCount: data.mmrPageCount, page: e.pageRefs[0] })
+                      }
+                    >
+                      {formatPdfRef(e.pageRefs)}
+                    </Button>
+                  ) : (
+                    formatPdfRef(e.pageRefs)
+                  )}
+                </dd>
+                {details
+                  .filter(([, v]) => v !== null && v !== undefined && v !== "")
+                  .map(([label, v]) => (
+                    <div key={label} className="contents">
+                      <dt className="text-xs font-medium text-ink/50">{label}</dt>
+                      <dd className="min-w-0 break-words text-ink/80">{v}</dd>
+                    </div>
+                  ))}
+              </dl>
+              {editable && (
+                <div className="mt-2.5 flex justify-end gap-1 border-t border-pine/10 pt-2">
+                  <IconButton
+                    label="Edit"
+                    onClick={() => {
+                      setEditingId(e.id);
+                      setForm(fromEntry(e));
+                      setError("");
+                    }}
+                  >
+                    <Pencil size={13} />
+                  </IconButton>
+                  <IconButton
+                    tone="danger"
+                    label="Delete"
+                    onClick={() => window.confirm("Delete this index row?") && remove.mutate(e.id)}
+                  >
+                    <Trash2 size={13} />
+                  </IconButton>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+
+      {/* Tablet & desktop: the Indexing sheet as in the firm's Excel. */}
+      <div className="mt-2 hidden max-h-[60vh] overflow-auto rounded-xl border border-pine/20 md:block">
         <table className="w-full min-w-[1180px] border-collapse text-xs">
           <thead className="sticky top-0">
             <tr>
@@ -587,7 +684,46 @@ export function IndexingCard({ caseId, editable }: { caseId: string; editable: b
       {s.phaseIV.length > 0 && (
         <>
           <h4 className="portal-card-title mt-5 text-pine">Phase IV — records involved</h4>
-          <div className="mt-2 overflow-x-auto rounded-xl border border-pine/20">
+          {/* Phones: one card per record type, then the totals. */}
+          <ul className="mt-2 space-y-2.5 md:hidden">
+            {s.phaseIV.map((r) => (
+              <li
+                key={r.type}
+                className="rounded-xl border border-pine/15 bg-white p-3 text-sm shadow-panel"
+              >
+                <div className="font-semibold text-ink">{r.type}</div>
+                <dl className="mt-2 grid grid-cols-[minmax(0,55%)_minmax(0,1fr)] gap-x-3 gap-y-1.5">
+                  {(
+                    [
+                      ["Sum of page count", r.pages],
+                      [
+                        "Case focus",
+                        r.focusPages && r.nonFocusPages ? "Mixed" : r.focusPages ? "Y" : "N",
+                      ],
+                      ["Focus pages/hour", data.rates.focus],
+                      ["Hrs needed (HH:MM)", hhmm(r.focusHours)],
+                      ["Non-focus pages/hour", data.rates.nonFocus],
+                      ["Hrs needed", hhmm(r.nonFocusHours)],
+                    ] as const
+                  ).map(([label, v]) => (
+                    <div key={label} className="contents">
+                      <dt className="text-xs font-medium text-ink/50">{label}</dt>
+                      <dd className="text-right tabular-nums text-ink/80">{v}</dd>
+                    </div>
+                  ))}
+                  <dt className="text-xs font-semibold text-pine">Total hrs needed</dt>
+                  <dd className="text-right font-semibold tabular-nums text-pine">
+                    {hhmm(r.totalHours)}
+                  </dd>
+                </dl>
+              </li>
+            ))}
+            <li className="flex items-center justify-between rounded-xl border border-pine/20 bg-white p-3 text-sm font-bold text-pine">
+              <span>Total · {totals.pages} pages</span>
+              <span className="tabular-nums">{hhmm(totals.f + totals.nf)}</span>
+            </li>
+          </ul>
+          <div className="mt-2 hidden overflow-x-auto rounded-xl border border-pine/20 md:block">
             <table className="w-full text-xs">
               <thead>
                 <tr className="bg-[#BDD6EE] text-left font-bold text-ink">

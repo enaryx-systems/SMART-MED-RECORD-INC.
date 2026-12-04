@@ -235,13 +235,13 @@ export default function Home() {
               const Icon = serviceIcons[i];
               return (
                 <article
-                  className="group min-h-[250px] rounded-2xl border border-emerald/30 bg-[linear-gradient(145deg,rgba(234,242,238,0.86),rgba(220,233,226,0.62))] p-7 shadow-[0_22px_48px_rgba(0,69,58,0.11),0_5px_14px_rgba(0,69,58,0.07),inset_0_1px_0_rgba(255,255,255,0.92)] backdrop-blur-[18px] backdrop-saturate-[1.35] transition duration-300 [&:nth-child(even)]:bg-[linear-gradient(145deg,rgba(220,233,226,0.94),rgba(202,224,214,0.7))] hover:-translate-y-1.5 hover:border-emerald/[.52] hover:shadow-[0_28px_58px_rgba(0,69,58,0.16),0_8px_18px_rgba(0,69,58,0.08),inset_0_1px_0_rgba(255,255,255,0.96)] max-sm:min-h-[150px] max-sm:p-3"
+                  className="group min-h-[250px] rounded-2xl border border-emerald/30 bg-[linear-gradient(145deg,rgba(234,242,238,0.86),rgba(220,233,226,0.62))] p-7 shadow-[0_22px_48px_rgba(0,69,58,0.11),0_5px_14px_rgba(0,69,58,0.07),inset_0_1px_0_rgba(255,255,255,0.92)] backdrop-blur-[18px] backdrop-saturate-[1.35] transition-[transform,box-shadow,border-color,background] duration-300 ease-out will-change-transform [&:nth-child(even)]:bg-[linear-gradient(145deg,rgba(220,233,226,0.94),rgba(202,224,214,0.7))] hover:z-10 hover:border-emerald/70 hover:!bg-[linear-gradient(145deg,rgba(255,255,255,0.97),rgba(234,244,239,0.92))] hover:shadow-[0_34px_70px_rgba(0,69,58,0.22),0_12px_26px_rgba(0,69,58,0.12),0_0_0_4px_rgba(0,133,111,0.10),inset_0_1px_0_rgba(255,255,255,1)] motion-safe:hover:-translate-y-3 motion-safe:hover:scale-[1.03] max-sm:min-h-[150px] max-sm:p-3"
                   key={name}
                 >
-                  <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-emerald/15 bg-cream/90 text-pine shadow-card max-sm:h-8 max-sm:w-8 max-sm:rounded-[0.55rem] max-sm:[&>svg]:h-[14px] max-sm:[&>svg]:w-[14px]">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-emerald/15 bg-cream/90 text-pine shadow-card transition-all duration-300 group-hover:border-pine group-hover:bg-pine group-hover:text-cream group-hover:shadow-[0_10px_22px_rgba(0,69,58,0.30)] motion-safe:group-hover:scale-110 max-sm:h-8 max-sm:w-8 max-sm:rounded-[0.55rem] max-sm:[&>svg]:h-[14px] max-sm:[&>svg]:w-[14px]">
                     <Icon size={22} />
                   </div>
-                  <h3 className="mt-6 font-sans text-base font-bold text-pine max-sm:mt-3 max-sm:text-[10px] max-sm:leading-[12px]">
+                  <h3 className="mt-6 font-sans text-base font-bold text-pine transition-colors duration-300 group-hover:text-emerald max-sm:mt-3 max-sm:text-[10px] max-sm:leading-[12px]">
                     {name}
                   </h3>
                   <p className="mt-3 text-sm leading-6 text-slate-600 max-sm:mt-[0.45rem] max-sm:text-[8px] max-sm:leading-[12px]">

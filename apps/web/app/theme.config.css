@@ -91,13 +91,13 @@ a {
  */
 @layer components {
   .portal-page-title {
-    @apply text-h5 font-normal md:text-h4;
+    @apply text-xl font-normal sm:text-h5 md:text-h4;
   }
   .portal-page-subtitle {
     @apply text-sm leading-snug !text-ink/70;
   }
   .portal-section-title {
-    @apply text-h6 font-semibold;
+    @apply text-lg font-semibold sm:text-h6;
   }
   .portal-card-title {
     @apply text-base font-semibold;
@@ -109,7 +109,7 @@ a {
     @apply whitespace-nowrap text-left text-xs font-medium;
   }
   .portal-stat {
-    @apply text-h4 tracking-tight;
+    @apply text-2xl tracking-tight sm:text-h4;
   }
 
   /* ---- Surfaces ---------------------------------------------------------- */
@@ -117,20 +117,21 @@ a {
   .portal-card {
     @apply rounded-2xl border border-pine/10 bg-white shadow-panel;
   }
-  /* Page title block: a light, translucent card at the top of every page. */
+  /* Page title block at the top of every page. Solid white like .portal-card —
+     a translucent fill picked up the mint page gradient and blended into it. */
   .portal-page-header {
-    @apply rounded-2xl border border-white/80 bg-white/55 px-5 py-5 shadow-panel backdrop-blur-sm sm:px-6;
+    @apply rounded-2xl border border-pine/10 bg-white p-4 shadow-panel sm:px-6 sm:py-5;
   }
   /* Standard inner padding for a card. */
   .portal-card-pad {
-    @apply p-5;
+    @apply p-4 sm:p-5;
   }
   /* Dropdown menus, popovers, filter panels. */
   .portal-popover {
     @apply rounded-xl border border-pine/20 bg-white shadow-float;
   }
   .portal-modal {
-    @apply w-full rounded-2xl border border-pine/20 bg-white p-6 shadow-modal;
+    @apply w-full rounded-2xl border border-pine/20 bg-white p-4 shadow-modal sm:p-6;
   }
 
   /* ---- Form controls: one height (36px), one border, one focus ring ------ */
@@ -159,6 +160,23 @@ a {
   }
   .portal-td {
     @apply px-4 py-3 text-sm text-ink/90;
+  }
+}
+
+/*
+ * Phones: every portal size in rem (text, buttons, inputs, spacing, modals)
+ * scales off the root font size, so shrinking it while the portal is mounted
+ * scales the whole app at once. Scoped with :has() so the marketing site is
+ * untouched. Fixed-px roles above carry their own smaller mobile sizes.
+ */
+@media (max-width: 639px) {
+  html:has(.portal-shell) {
+    font-size: 14px;
+  }
+}
+@media (max-width: 379px) {
+  html:has(.portal-shell) {
+    font-size: 13px;
   }
 }
 

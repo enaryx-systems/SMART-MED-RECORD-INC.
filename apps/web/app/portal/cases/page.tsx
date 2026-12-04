@@ -63,7 +63,9 @@ function GroupCard({
       </span>
       <span className="min-w-0">
         <span className="block truncate text-xs font-medium text-ink/60">{label}</span>
-        <span className="block text-h6 font-semibold tabular-nums text-ink">{count}</span>
+        <span className="block text-lg font-semibold tabular-nums text-ink sm:text-h6">
+          {count}
+        </span>
       </span>
     </Link>
   );

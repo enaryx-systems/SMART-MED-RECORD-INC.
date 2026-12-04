@@ -380,10 +380,134 @@ function TableEditor({
   const hasBanners =
     rows.some((r) => r.banner) || ["detailed", "segments", "timeline"].includes(section.id);
   let serial = 0;
+  const serialOf = new Map<string, number>();
+  rows.forEach((r) => {
+    if (r.banner === undefined) serialOf.set(r.id, serialOf.size + 1);
+  });
+
+  // Shared by the phone cards and the desktop table.
+  const cellEditor = (r: Row, i: number, c: (typeof section.columns)[number]) =>
+    fixed && c.key === labelKey ? (
+      <span className="block px-1 py-1.5 text-sm font-semibold text-ink">{r.cells[c.key]}</span>
+    ) : c.key === "events" && section.id === "detailed" ? (
+      <EventsEditor
+        value={r.cells[c.key] ?? ""}
+        disabled={!editable}
+        onChange={(v) => cell(i, c.key, v)}
+      />
+    ) : c.type === "multiline" ? (
+      <AutoText
+        value={r.cells[c.key] ?? ""}
+        disabled={!editable}
+        minRows={2}
+        onChange={(v) => cell(i, c.key, v)}
+      />
+    ) : (
+      <input
+        value={r.cells[c.key] ?? ""}
+        disabled={!editable}
+        placeholder={c.type === "date" ? "MM/DD/YYYY" : c.type === "money" ? "$0.00" : ""}
+        onChange={(e) => cell(i, c.key, e.target.value)}
+        className={`${INPUT} ${c.type === "money" ? "text-right" : ""}`}
+      />
+    );
+  const bannerTools = (i: number) => (
+    <RowTools
+      hasComment={false}
+      editable={editable}
+      onVerify={() => undefined}
+      onComment={() => undefined}
+      onUp={i > 0 ? () => set(move(rows, i, -1)) : undefined}
+      onDown={i < rows.length - 1 ? () => set(move(rows, i, 1)) : undefined}
+      onDelete={() => set(rows.filter((_, j) => j !== i))}
+    />
+  );
+  const rowTools = (r: Row, i: number) => (
+    <RowTools
+      verified={r.verified}
+      hasComment={r.comment !== undefined}
+      editable={editable}
+      onVerify={() => patch(i, { verified: !r.verified })}
+      onComment={() => patch(i, { comment: r.comment === undefined ? "" : undefined })}
+      onUp={!fixed && i > 0 ? () => set(move(rows, i, -1)) : undefined}
+      onDown={!fixed && i < rows.length - 1 ? () => set(move(rows, i, 1)) : undefined}
+      onDelete={!fixed ? () => set(rows.filter((_, j) => j !== i)) : undefined}
+    />
+  );
 
   return (
     <div>
-      <div className="overflow-x-auto rounded-xl border border-pine/20">
+      {/* Phones: one card per row, fields stacked with their column name. */}
+      <ul className="space-y-2.5 md:hidden">
+        {rows.length === 0 && (
+          <li className="rounded-xl border border-pine/20 px-3 py-6 text-center text-sm italic text-ink/40">
+            No rows yet.
+          </li>
+        )}
+        {rows.map((r, i) =>
+          r.banner !== undefined ? (
+            <li key={r.id} className="rounded-xl bg-[#DEEAF6] p-2">
+              <AutoText
+                value={r.banner}
+                disabled={!editable}
+                onChange={(v) => patch(i, { banner: v })}
+                className="text-center font-bold italic"
+              />
+              <div className="mt-1 flex justify-end">{bannerTools(i)}</div>
+            </li>
+          ) : (
+            <li
+              key={r.id}
+              className={`rounded-xl border border-pine/15 p-3 shadow-panel ${r.verified ? "bg-emerald/5" : "bg-white"}`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs text-ink/50">
+                  {section.serial ? `#${serialOf.get(r.id)}` : ""}
+                </span>
+                {rowTools(r, i)}
+              </div>
+              <div className="mt-1 space-y-2.5">
+                {section.columns.map((c, ci) => (
+                  <div key={c.key}>
+                    <div className="mb-0.5 text-xs font-medium text-ink/50">
+                      {c.header}
+                      {c.humanInput && (
+                        <span className="ml-1 rounded bg-gold/20 px-1 text-2xs text-gold">
+                          HUMAN
+                        </span>
+                      )}
+                    </div>
+                    {cellEditor(r, i, c)}
+                    {ci === section.columns.length - 1 && (
+                      <CommentBox
+                        value={r.comment}
+                        editable={editable}
+                        onChange={(v) => patch(i, { comment: v })}
+                      />
+                    )}
+                  </div>
+                ))}
+                {section.pdfRefHeader && (
+                  <div>
+                    <div className="mb-0.5 text-xs font-medium text-ink/50">
+                      {section.pdfRefHeader}
+                    </div>
+                    <PdfRefInput
+                      pages={r.pageRefs}
+                      disabled={!editable}
+                      onOpenPage={onOpenPage}
+                      onChange={(pages) => patch(i, { pageRefs: pages })}
+                    />
+                  </div>
+                )}
+              </div>
+            </li>
+          ),
+        )}
+      </ul>
+
+      {/* Tablet & desktop: the template table. */}
+      <div className="hidden overflow-x-auto rounded-xl border border-pine/20 md:block">
         <table className="w-full border-collapse text-sm">
           <thead>
             <tr className="bg-[#BDD6EE] text-left text-xs font-bold uppercase tracking-wide text-ink">
@@ -426,17 +550,7 @@ function TableEditor({
                         className="text-center font-bold italic"
                       />
                     </td>
-                    <td className="px-2 py-1.5">
-                      <RowTools
-                        hasComment={false}
-                        editable={editable}
-                        onVerify={() => undefined}
-                        onComment={() => undefined}
-                        onUp={i > 0 ? () => set(move(rows, i, -1)) : undefined}
-                        onDown={i < rows.length - 1 ? () => set(move(rows, i, 1)) : undefined}
-                        onDelete={() => set(rows.filter((_, j) => j !== i))}
-                      />
-                    </td>
+                    <td className="px-2 py-1.5">{bannerTools(i)}</td>
                   </tr>
                 );
               }
@@ -449,34 +563,7 @@ function TableEditor({
                   {section.serial && <td className="px-2 py-2 text-xs text-ink/50">{serial}</td>}
                   {section.columns.map((c, ci) => (
                     <td key={c.key} className="px-1 py-1">
-                      {fixed && c.key === labelKey ? (
-                        <span className="block px-1 py-1.5 text-sm font-semibold text-ink">
-                          {r.cells[c.key]}
-                        </span>
-                      ) : c.key === "events" && section.id === "detailed" ? (
-                        <EventsEditor
-                          value={r.cells[c.key] ?? ""}
-                          disabled={!editable}
-                          onChange={(v) => cell(i, c.key, v)}
-                        />
-                      ) : c.type === "multiline" ? (
-                        <AutoText
-                          value={r.cells[c.key] ?? ""}
-                          disabled={!editable}
-                          minRows={2}
-                          onChange={(v) => cell(i, c.key, v)}
-                        />
-                      ) : (
-                        <input
-                          value={r.cells[c.key] ?? ""}
-                          disabled={!editable}
-                          placeholder={
-                            c.type === "date" ? "MM/DD/YYYY" : c.type === "money" ? "$0.00" : ""
-                          }
-                          onChange={(e) => cell(i, c.key, e.target.value)}
-                          className={`${INPUT} ${c.type === "money" ? "text-right" : ""}`}
-                        />
-                      )}
+                      {cellEditor(r, i, c)}
                       {ci === section.columns.length - 1 && (
                         <CommentBox
                           value={r.comment}
@@ -496,22 +583,7 @@ function TableEditor({
                       />
                     </td>
                   )}
-                  <td className="px-1 py-1">
-                    <RowTools
-                      verified={r.verified}
-                      hasComment={r.comment !== undefined}
-                      editable={editable}
-                      onVerify={() => patch(i, { verified: !r.verified })}
-                      onComment={() =>
-                        patch(i, { comment: r.comment === undefined ? "" : undefined })
-                      }
-                      onUp={!fixed && i > 0 ? () => set(move(rows, i, -1)) : undefined}
-                      onDown={
-                        !fixed && i < rows.length - 1 ? () => set(move(rows, i, 1)) : undefined
-                      }
-                      onDelete={!fixed ? () => set(rows.filter((_, j) => j !== i)) : undefined}
-                    />
-                  </td>
+                  <td className="px-1 py-1">{rowTools(r, i)}</td>
                 </tr>
               );
             })}

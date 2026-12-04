@@ -54,7 +54,7 @@ export function ModalFrame({
 
   return createPortal(
     <div
-      className="portal-modal-root fixed inset-0 z-modal-backdrop flex items-center justify-center bg-ink/35 p-4 backdrop-blur-[2px] sm:p-6"
+      className="portal-modal-root fixed inset-0 z-modal-backdrop flex items-center justify-center bg-ink/35 p-3 backdrop-blur-[2px] sm:p-6"
       onClick={onClose}
     >
       <div
@@ -69,12 +69,12 @@ export function ModalFrame({
           onClick={onClose}
           aria-label="Close"
           title="Close"
-          className="absolute -right-3 -top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-ink text-white shadow-[0_6px_16px_rgba(0,0,0,0.25)] ring-2 ring-white transition-colors duration-fast hover:bg-black focus-visible:outline-none focus-visible:ring-emerald/50"
+          className="absolute -right-2 -top-2 z-10 flex h-7 w-7 items-center sm:-right-3 sm:-top-3 sm:h-8 sm:w-8 justify-center rounded-full bg-ink text-white shadow-[0_6px_16px_rgba(0,0,0,0.25)] ring-2 ring-white transition-colors duration-fast hover:bg-black focus-visible:outline-none focus-visible:ring-emerald/50"
         >
           <X size={16} strokeWidth={2.5} />
         </button>
         <div
-          className={`portal-modal no-scrollbar max-h-[calc(100vh-3rem)] overflow-y-auto ${className}`}
+          className={`portal-modal no-scrollbar max-h-[calc(100dvh-1.5rem)] overflow-y-auto sm:max-h-[calc(100dvh-3rem)] ${className}`}
         >
           {children}
         </div>

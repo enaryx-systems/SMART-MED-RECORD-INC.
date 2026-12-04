@@ -263,13 +263,33 @@ export interface EmailLogEntry {
   case?: { caseNumber: string } | null;
 }
 
+export type ReportRange = "30d" | "90d" | "12m" | "all";
+
+/** GET /admin/reports — metrics are null when there's nothing to measure yet. */
 export interface Reports {
+  range: ReportRange;
+  from: string | null;
   deliveredCases: number;
   avgTurnaroundDays: number | null;
   onTimePct: number | null;
+  firstPassPct: number | null;
+  reviewCount: number;
+  revenueCents: number;
+  invoicedCents: number;
+  collectedCents: number;
+  openCases: number;
+  overdueCases: number;
+  granularity: "week" | "month";
+  trend: { start: string; delivered: number; revenueCents: number }[];
   byService: { service: ServiceCode; count: number }[];
-  byFirm: { firm: string; cases: number; revenueCents: number }[];
-  reviewDecisions: Record<string, number>;
+  byFirm: {
+    firm: string;
+    cases: number;
+    avgTurnaroundDays: number | null;
+    onTimePct: number | null;
+    revenueCents: number;
+    collectedCents: number;
+  }[];
 }
 
 // ------------------------------------------------------------ helpers

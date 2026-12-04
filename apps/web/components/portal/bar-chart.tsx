@@ -5,11 +5,13 @@ interface Bar {
 }
 
 /** Round the axis maximum up to a clean number (1, 2, 5 × 10ⁿ steps). */
-function niceAxis(max: number, ticks = 4) {
+function niceAxis(max: number, integer: boolean, ticks = 4) {
   if (max <= 0) return { top: ticks, step: 1 };
   const raw = max / ticks;
   const pow = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 5, 10].map((m) => m * pow).find((s) => s >= raw) ?? 10 * pow;
+  let step = [1, 2, 5, 10].map((m) => m * pow).find((s) => s >= raw) ?? 10 * pow;
+  // Counts never get fractional ticks (no "0.5 cases").
+  if (integer) step = Math.max(1, step);
   return { top: Math.ceil(max / step) * step, step };
 }
 
@@ -22,14 +24,23 @@ export function BarChart({
   bars,
   height = 220,
   multicolor = false,
+  integer = false,
+  format = String,
+  valueLabels = true,
 }: {
   bars: Bar[];
   height?: number;
   /** Colour each column by its own `color`; default is one calm brand tone. */
   multicolor?: boolean;
+  /** Whole-number axis ticks (for counts). */
+  integer?: boolean;
+  /** Formats axis ticks, value labels and the tooltip (e.g. currency). */
+  format?: (v: number) => string;
+  /** Print each value above its column; turn off for dense series (hover still shows it). */
+  valueLabels?: boolean;
 }) {
   const max = Math.max(0, ...bars.map((b) => b.value));
-  const { top, step } = niceAxis(max);
+  const { top, step } = niceAxis(max, integer);
   const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => top - i * step);
 
   return (
@@ -43,7 +54,7 @@ export function BarChart({
               className="absolute right-2 -translate-y-1/2 text-2xs tabular-nums text-ink/40"
               style={{ top: `${((top - t) / top) * 100}%` }}
             >
-              {t}
+              {format(t)}
             </span>
           ))}
         </div>
@@ -72,14 +83,14 @@ export function BarChart({
                       minHeight: b.value > 0 ? 3 : 0,
                     }}
                   >
-                    {b.value > 0 && (
-                      <span className="absolute -top-5 left-1/2 -translate-x-1/2 text-2xs font-medium tabular-nums text-ink/60">
-                        {b.value}
+                    {valueLabels && b.value > 0 && (
+                      <span className="absolute -top-5 left-1/2 -translate-x-1/2 whitespace-nowrap text-2xs font-medium tabular-nums text-ink/60">
+                        {format(b.value)}
                       </span>
                     )}
                   </div>
-                  <span className="pointer-events-none absolute bottom-full mb-6 hidden whitespace-nowrap rounded-md bg-ink px-2 py-1 text-2xs text-white group-hover:block">
-                    {b.label}: {b.value}
+                  <span className="pointer-events-none absolute bottom-full z-10 mb-6 hidden whitespace-nowrap rounded-md bg-ink px-2 py-1 text-2xs text-white group-hover:block">
+                    {b.label}: {format(b.value)}
                   </span>
                 </div>
               );

@@ -14,6 +14,7 @@ import { parsePagination, type PageQuery } from "../../common/pagination/paginat
 import type { AuthUser } from "../../common/auth/auth-user";
 import { CasesService } from "../cases/cases.service";
 import { UsersService } from "../users/users.service";
+import { buildReport, rangeStart, type ReportRange } from "./reports";
 
 export interface MissingRecordInput {
   period: string;
@@ -349,50 +350,56 @@ export class OperationsService {
   }
 
   /** Reports (Build Spec §7.8): turnaround, on-time %, volume and revenue. */
-  async reports() {
-    const delivered = await this.prisma.case.findMany({
-      where: { deliveredAt: { not: null } },
-      select: {
-        submittedAt: true,
-        deliveredAt: true,
-        dueAt: true,
-        organizationId: true,
-        estimatePriceCents: true,
-        lines: { select: { service: true } },
-      },
-    });
-    const days = delivered
-      .filter((c) => c.submittedAt && c.deliveredAt)
-      .map((c) => (c.deliveredAt!.getTime() - c.submittedAt!.getTime()) / 86_400_000);
-    const onTime = delivered.filter(
-      (c) => c.dueAt && c.deliveredAt && c.deliveredAt <= c.dueAt,
-    ).length;
-    const byService = new Map<string, number>();
-    for (const c of delivered)
-      for (const l of c.lines) byService.set(l.service, (byService.get(l.service) ?? 0) + 1);
-    const orgs = await this.prisma.organization.findMany({ select: { id: true, name: true } });
-    const orgName = new Map(orgs.map((o) => [o.id, o.name]));
-    const byFirm = new Map<string, { cases: number; revenueCents: number }>();
-    for (const c of delivered) {
-      const cur = byFirm.get(c.organizationId) ?? { cases: 0, revenueCents: 0 };
-      cur.cases++;
-      cur.revenueCents += c.estimatePriceCents ?? 0;
-      byFirm.set(c.organizationId, cur);
-    }
-    const reviews = await this.prisma.review.groupBy({ by: ["decision"], _count: { _all: true } });
-    return {
-      deliveredCases: delivered.length,
-      avgTurnaroundDays: days.length
-        ? Math.round((days.reduce((a, b) => a + b, 0) / days.length) * 10) / 10
-        : null,
-      onTimePct: delivered.length ? Math.round((onTime / delivered.length) * 100) : null,
-      byService: [...byService.entries()]
-        .map(([service, count]) => ({ service, count }))
-        .sort((a, b) => b.count - a.count),
-      byFirm: [...byFirm.entries()]
-        .map(([id, v]) => ({ firm: orgName.get(id) ?? id, ...v }))
-        .sort((a, b) => b.cases - a.cases),
-      reviewDecisions: Object.fromEntries(reviews.map((r) => [r.decision, r._count._all])),
-    };
+  async reports(range: ReportRange = "all") {
+    const now = new Date();
+    const start = rangeStart(range, now);
+    // Delivered cases in the window feed the metrics; open (undelivered)
+    // cases feed the pipeline tiles regardless of window.
+    const [cases, reviews, orgs] = await Promise.all([
+      this.prisma.case.findMany({
+        where: {
+          OR: [
+            { deliveredAt: start ? { gte: start } : { not: null } },
+            { deliveredAt: null, submittedAt: { not: null } },
+          ],
+        },
+        select: {
+          status: true,
+          organizationId: true,
+          submittedAt: true,
+          deliveredAt: true,
+          dueAt: true,
+          estimatePriceCents: true,
+          lines: { select: { service: true } },
+          invoiceLineItem: { select: { amountCents: true, invoice: { select: { status: true } } } },
+        },
+      }),
+      this.prisma.review.findMany({
+        where: start ? { createdAt: { gte: start } } : {},
+        select: { decision: true, createdAt: true },
+      }),
+      this.prisma.organization.findMany({ select: { id: true, name: true } }),
+    ]);
+    return buildReport(
+      range,
+      cases.map((c) => ({
+        status: c.status,
+        organizationId: c.organizationId,
+        submittedAt: c.submittedAt,
+        deliveredAt: c.deliveredAt,
+        dueAt: c.dueAt,
+        estimatePriceCents: c.estimatePriceCents,
+        services: c.lines.map((l) => l.service),
+        invoiced: c.invoiceLineItem
+          ? {
+              amountCents: c.invoiceLineItem.amountCents,
+              paid: c.invoiceLineItem.invoice.status === "PAID",
+            }
+          : null,
+      })),
+      reviews,
+      new Map(orgs.map((o) => [o.id, o.name])),
+      now,
+    );
   }
 }

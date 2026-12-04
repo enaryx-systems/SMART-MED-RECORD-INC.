@@ -438,7 +438,7 @@ export function DataTable<T>({
             {rows.length > 0 ? "No rows match your search or filters." : emptyLabel}
           </p>
         ) : (
-          <ul className="space-y-2.5 bg-mint/15 p-3">
+          <ul className="space-y-2.5 bg-white p-3">
             {visible.map((row) => (
               <li
                 key={rowKey(row)}
@@ -491,7 +491,7 @@ export function DataTable<T>({
       <div className="hidden overflow-x-auto md:block">
         <table className="w-full border-collapse text-sm">
           <thead>
-            <tr className="border-b border-pine/15 bg-[#EEF5F2]">
+            <tr className="border-b border-pine/15 bg-white">
               {selectable && (
                 <th className="portal-th w-10">
                   <HeaderCheckbox
@@ -593,7 +593,7 @@ export function DataTable<T>({
                 </tr>
               ))}
           </tbody>
-          {footerRow && <tfoot className="border-t border-pine/15 bg-mint/20">{footerRow}</tfoot>}
+          {footerRow && <tfoot className="border-t border-pine/15 bg-white">{footerRow}</tfoot>}
         </table>
       </div>
 

@@ -15,7 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { ConfirmModal } from "@/components/portal/confirm-modal";
-import { RowMenu } from "@/components/portal/row-menu";
+import { RowMenu, type MenuItem } from "@/components/portal/row-menu";
 import {
   formatPdfRef,
   newId,
@@ -256,6 +256,29 @@ export function FormTableEditor({
     if (r.banner === undefined) serialOf.set(r.id, ++serial);
   });
 
+  /** Row actions, shared by the phone cards and the desktop table. */
+  const rowMenuItems = (r: (typeof rows)[number], i: number): MenuItem[] => [
+    { label: "Edit", icon: Pencil, onClick: () => startEdit(r) },
+    ...(r.banner === undefined
+      ? [
+          {
+            label: r.verified ? "Mark not verified" : "Mark verified",
+            icon: r.verified ? Circle : CheckCircle2,
+            onClick: () =>
+              set(rows.map((x) => (x.id === r.id ? { ...x, verified: !x.verified } : x))),
+          },
+        ]
+      : []),
+    { label: "Move up", icon: ArrowUp, disabled: i === 0, onClick: () => set(move(rows, i, -1)) },
+    {
+      label: "Move down",
+      icon: ArrowDown,
+      disabled: i === rows.length - 1,
+      onClick: () => set(move(rows, i, 1)),
+    },
+    { label: "Delete", icon: Trash2, danger: true, onClick: () => setDeleting(r) },
+  ];
+
   return (
     <div className="space-y-4">
       {/* ---------------- the form card */}
@@ -392,8 +415,91 @@ export function FormTableEditor({
         </div>
       )}
 
-      {/* ---------------- the rows */}
-      <div className="overflow-x-auto rounded-xl border border-pine/20">
+      {/* ---------------- the rows: phones get one card per row */}
+      <ul className="space-y-2.5 md:hidden">
+        {rows.length === 0 && (
+          <li className="rounded-xl border border-pine/20 px-3 py-8 text-center text-sm italic text-ink/40">
+            No entries yet — add one above{editable ? " or use “Fill from index”" : ""}.
+          </li>
+        )}
+        {rows.map((r, i) => {
+          const active = r.id === editingId;
+          const menu = editable && (
+            <span onClick={(e) => e.stopPropagation()}>
+              <RowMenu
+                label={r.banner !== undefined ? "Banner row" : `Entry ${serialOf.get(r.id)}`}
+                items={rowMenuItems(r, i)}
+              />
+            </span>
+          );
+          if (r.banner !== undefined)
+            return (
+              <li
+                key={r.id}
+                onClick={editable ? () => startEdit(r) : undefined}
+                className={`flex items-center justify-between gap-2 rounded-xl bg-[#DEEAF6] px-3 py-2.5 text-sm font-bold ${active ? "outline outline-2 outline-emerald" : ""}`}
+              >
+                <span className="min-w-0 flex-1 text-center">
+                  {r.banner || <span className="font-normal italic text-ink/40">Empty banner</span>}
+                </span>
+                {menu}
+              </li>
+            );
+          const blanks = hasBlanks(section, r);
+          return (
+            <li
+              key={r.id}
+              onClick={editable ? () => startEdit(r) : undefined}
+              className={`rounded-xl border border-pine/15 p-3 shadow-panel ${
+                active ? "bg-emerald/10" : r.verified ? "bg-emerald/5" : "bg-white"
+              } ${editable ? "cursor-pointer" : ""}`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2 text-xs text-ink/50">
+                  {section.serial && <span>#{serialOf.get(r.id)}</span>}
+                  {blanks && (
+                    <span className="rounded-full bg-gold/15 px-1.5 text-2xs font-semibold text-gold">
+                      needs details
+                    </span>
+                  )}
+                </span>
+                {menu}
+              </div>
+              <dl className="mt-1.5 grid grid-cols-[minmax(0,35%)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
+                {section.columns.map((c) => {
+                  const v = (r.cells[c.key] ?? "").trim();
+                  return (
+                    <div key={c.key} className="contents">
+                      <dt className="text-xs font-medium text-ink/50">{c.header}</dt>
+                      <dd className="min-w-0 break-words">
+                        {v ? (
+                          <span className="line-clamp-6 whitespace-pre-wrap">{v}</span>
+                        ) : (
+                          <span className="text-ink/25">—</span>
+                        )}
+                      </dd>
+                    </div>
+                  );
+                })}
+                {section.pdfRefHeader && (
+                  <>
+                    <dt className="text-xs font-medium text-ink/50">{section.pdfRefHeader}</dt>
+                    <dd className="text-[#000099]">
+                      {formatPdfRef(r.pageRefs) || <span className="text-ink/25">—</span>}
+                    </dd>
+                  </>
+                )}
+              </dl>
+              {r.comment?.trim() && (
+                <p className="mt-2 text-xs italic text-red-600">*Comments: {r.comment}</p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+
+      {/* ---------------- tablet & desktop: the template table */}
+      <div className="hidden overflow-x-auto rounded-xl border border-pine/20 md:block">
         <table className="w-full min-w-[720px] border-collapse text-sm">
           <thead>
             <tr className="bg-[#BDD6EE] text-left text-xs font-bold uppercase tracking-wide text-ink">
@@ -431,41 +537,7 @@ export function FormTableEditor({
                 >
                   <RowMenu
                     label={r.banner !== undefined ? "Banner row" : `Entry ${serialOf.get(r.id)}`}
-                    items={[
-                      { label: "Edit", icon: Pencil, onClick: () => startEdit(r) },
-                      ...(r.banner === undefined
-                        ? [
-                            {
-                              label: r.verified ? "Mark not verified" : "Mark verified",
-                              icon: r.verified ? Circle : CheckCircle2,
-                              onClick: () =>
-                                set(
-                                  rows.map((x) =>
-                                    x.id === r.id ? { ...x, verified: !x.verified } : x,
-                                  ),
-                                ),
-                            },
-                          ]
-                        : []),
-                      {
-                        label: "Move up",
-                        icon: ArrowUp,
-                        disabled: i === 0,
-                        onClick: () => set(move(rows, i, -1)),
-                      },
-                      {
-                        label: "Move down",
-                        icon: ArrowDown,
-                        disabled: i === rows.length - 1,
-                        onClick: () => set(move(rows, i, 1)),
-                      },
-                      {
-                        label: "Delete",
-                        icon: Trash2,
-                        danger: true,
-                        onClick: () => setDeleting(r),
-                      },
-                    ]}
+                    items={rowMenuItems(r, i)}
                   />
                 </td>
               );

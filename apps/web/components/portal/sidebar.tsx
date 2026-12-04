@@ -266,7 +266,7 @@ export function PortalSidebar({ role }: { role: Role }) {
                   href={item.href!}
                   title={item.label}
                   aria-current={active ? "page" : undefined}
-                  className={`group relative flex h-11 items-center gap-3 rounded-xl px-3 text-[15px] transition-colors duration-fast ${
+                  className={`group relative flex h-10 items-center gap-3 rounded-xl px-3 text-sm transition-colors sm:h-11 sm:text-[15px] duration-fast ${
                     active ? ACTIVE_PILL : "font-medium text-ink/65 hover:bg-mint/35 hover:text-ink"
                   }`}
                 >
@@ -290,7 +290,7 @@ export function PortalSidebar({ role }: { role: Role }) {
                     if (!expandedView) return;
                     setOpen((o) => ({ ...o, [item.label]: !o[item.label] }));
                   }}
-                  className={`group relative flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-[15px] transition-colors duration-fast ${
+                  className={`group relative flex h-10 w-full items-center gap-3 rounded-xl px-3 text-left text-sm transition-colors sm:h-11 sm:text-[15px] duration-fast ${
                     childActive
                       ? `font-semibold text-ink ${expanded ? "hover:bg-mint/35" : SOFT_PILL}`
                       : "font-medium text-ink/65 hover:bg-mint/35 hover:text-ink"
