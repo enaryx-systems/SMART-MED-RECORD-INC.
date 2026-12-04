@@ -15,7 +15,7 @@ services:
     name: smart-med-api
     runtime: docker
     plan: free
-    region: oregon
+    region: ohio # same area as the Supabase database (us-east-2)
     branch: development
     dockerContext: .
     dockerfilePath: ./apps/api/Dockerfile
