@@ -43,72 +43,76 @@ export function BarChart({
   const { top, step } = niceAxis(max, integer);
   const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => top - i * step);
 
+  // Each column keeps ~44px so labels stay readable; narrow screens scroll.
+  const minWidth = 32 + bars.length * 44;
   return (
-    <div className="w-full">
-      <div className="flex" style={{ height }}>
-        {/* y-axis */}
-        <div className="relative w-8 shrink-0">
-          {ticks.map((t) => (
+    <div className="no-scrollbar -mx-1 w-full overflow-x-auto px-1">
+      <div style={{ minWidth }}>
+        <div className="flex" style={{ height }}>
+          {/* y-axis */}
+          <div className="relative w-8 shrink-0">
+            {ticks.map((t) => (
+              <span
+                key={t}
+                className="absolute right-2 -translate-y-1/2 text-2xs tabular-nums text-ink/40"
+                style={{ top: `${((top - t) / top) * 100}%` }}
+              >
+                {format(t)}
+              </span>
+            ))}
+          </div>
+          {/* plot */}
+          <div className="relative flex-1 border-b border-pine/20">
+            {ticks.map((t) => (
+              <div
+                key={t}
+                className="absolute inset-x-0 border-t border-dashed border-pine/10"
+                style={{ top: `${((top - t) / top) * 100}%` }}
+              />
+            ))}
+            <div className="absolute inset-0 flex items-end gap-1 px-1 sm:gap-2">
+              {bars.map((b) => {
+                const pct = top ? (b.value / top) * 100 : 0;
+                return (
+                  <div
+                    key={b.label}
+                    className="group relative flex h-full flex-1 items-end justify-center"
+                  >
+                    <div
+                      className="relative w-full max-w-[26px] rounded-t-[3px] transition-[height,opacity] duration-slow group-hover:opacity-80"
+                      style={{
+                        height: `${pct}%`,
+                        backgroundColor: multicolor ? b.color : "#2F7A69",
+                        minHeight: b.value > 0 ? 3 : 0,
+                      }}
+                    >
+                      {valueLabels && b.value > 0 && (
+                        <span className="absolute -top-5 left-1/2 -translate-x-1/2 whitespace-nowrap text-2xs font-medium tabular-nums text-ink/60">
+                          {format(b.value)}
+                        </span>
+                      )}
+                    </div>
+                    <span className="pointer-events-none absolute bottom-full z-10 mb-6 hidden whitespace-nowrap rounded-md bg-ink px-2 py-1 text-2xs text-white group-hover:block">
+                      {b.label}: {format(b.value)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+        {/* x-axis labels */}
+        <div className="ml-8 mt-2 flex gap-1 px-1 sm:gap-2">
+          {bars.map((b) => (
             <span
-              key={t}
-              className="absolute right-2 -translate-y-1/2 text-2xs tabular-nums text-ink/40"
-              style={{ top: `${((top - t) / top) * 100}%` }}
+              key={b.label}
+              className="line-clamp-2 flex-1 break-words text-center text-2xs leading-tight text-ink/50"
+              title={b.label}
             >
-              {format(t)}
+              {b.label}
             </span>
           ))}
         </div>
-        {/* plot */}
-        <div className="relative flex-1 border-b border-pine/20">
-          {ticks.map((t) => (
-            <div
-              key={t}
-              className="absolute inset-x-0 border-t border-dashed border-pine/10"
-              style={{ top: `${((top - t) / top) * 100}%` }}
-            />
-          ))}
-          <div className="absolute inset-0 flex items-end gap-1 px-1 sm:gap-2">
-            {bars.map((b) => {
-              const pct = top ? (b.value / top) * 100 : 0;
-              return (
-                <div
-                  key={b.label}
-                  className="group relative flex h-full flex-1 items-end justify-center"
-                >
-                  <div
-                    className="relative w-full max-w-[26px] rounded-t-[3px] transition-[height,opacity] duration-slow group-hover:opacity-80"
-                    style={{
-                      height: `${pct}%`,
-                      backgroundColor: multicolor ? b.color : "#2F7A69",
-                      minHeight: b.value > 0 ? 3 : 0,
-                    }}
-                  >
-                    {valueLabels && b.value > 0 && (
-                      <span className="absolute -top-5 left-1/2 -translate-x-1/2 whitespace-nowrap text-2xs font-medium tabular-nums text-ink/60">
-                        {format(b.value)}
-                      </span>
-                    )}
-                  </div>
-                  <span className="pointer-events-none absolute bottom-full z-10 mb-6 hidden whitespace-nowrap rounded-md bg-ink px-2 py-1 text-2xs text-white group-hover:block">
-                    {b.label}: {format(b.value)}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-      {/* x-axis labels */}
-      <div className="ml-8 mt-2 flex gap-1 px-1 sm:gap-2">
-        {bars.map((b) => (
-          <span
-            key={b.label}
-            className="flex-1 text-center text-2xs leading-tight text-ink/50"
-            title={b.label}
-          >
-            {b.label}
-          </span>
-        ))}
       </div>
     </div>
   );

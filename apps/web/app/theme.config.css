@@ -109,7 +109,7 @@ a {
     @apply whitespace-nowrap text-left text-xs font-medium;
   }
   .portal-stat {
-    @apply text-2xl tracking-tight sm:text-h4;
+    @apply text-xl tracking-tight sm:text-2xl lg:text-h4;
   }
 
   /* ---- Surfaces ---------------------------------------------------------- */
@@ -205,4 +205,48 @@ a {
 .portal-shell *::-webkit-scrollbar,
 .portal-body > .portal-popover::-webkit-scrollbar {
   display: none;
+}
+
+/* PDF.js text layer (components/portal/pdf-page-viewer.tsx): invisible text
+   laid exactly over the rendered page so text-based PDFs can be selected and
+   copied. Mirrors the essentials of pdfjs-dist/web/pdf_viewer.css. */
+.pdf-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 0;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.pdf-text-layer span,
+.pdf-text-layer br {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.pdf-text-layer > span,
+.pdf-text-layer .markedContent span {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.pdf-text-layer .markedContent {
+  display: contents;
+}
+.pdf-text-layer ::selection {
+  background: rgba(0, 133, 111, 0.3);
 }

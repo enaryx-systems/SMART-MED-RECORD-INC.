@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -245,7 +247,22 @@ export function PortalSidebar({ role }: { role: Role }) {
       >
         {/* drawer header (phones / tablets only) */}
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-pine/10 px-4 lg:hidden">
-          <span className="text-sm font-semibold text-pine">Menu</span>
+          <span className="flex min-w-0 items-center gap-1" aria-label="Smart Med Records">
+            <Image
+              src="/images/brand/white_bg_logo-removebg-preview.png"
+              alt=""
+              width={453}
+              height={503}
+              className="h-9 w-auto object-contain"
+            />
+            <Image
+              src="/images/brand/white_bg_text-removebg-preview.png"
+              alt="Smart Med Records Inc."
+              width={936}
+              height={267}
+              className="h-8 w-auto object-contain"
+            />
+          </span>
           <button
             type="button"
             onClick={() => dispatch(setMobileNavOpen(false))}

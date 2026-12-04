@@ -86,7 +86,7 @@ function Segmented<V extends string>({
     <div
       role="group"
       aria-label={label}
-      className="inline-flex rounded-lg border border-pine/15 bg-white p-0.5"
+      className="no-scrollbar inline-flex max-w-full overflow-x-auto rounded-lg border border-pine/15 bg-white p-0.5"
     >
       {options.map((o) => (
         <button
@@ -94,7 +94,7 @@ function Segmented<V extends string>({
           type="button"
           aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
-          className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors duration-fast ${
+          className={`shrink-0 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors duration-fast sm:px-3 ${
             value === o.value ? "bg-pine text-white" : "text-ink/65 hover:bg-mint/30"
           }`}
         >
@@ -115,7 +115,7 @@ function ServiceBars({ rows }: { rows: Reports["byService"] }) {
         return (
           <li
             key={r.service}
-            className="grid grid-cols-[minmax(0,11rem)_1fr_2rem] items-center gap-3"
+            className="grid grid-cols-[minmax(0,7.5rem)_1fr_2rem] items-center gap-2 sm:grid-cols-[minmax(0,11rem)_1fr_2rem] sm:gap-3"
             title={`${name}: ${r.count}`}
           >
             <span className="truncate text-sm text-ink/75">{name}</span>

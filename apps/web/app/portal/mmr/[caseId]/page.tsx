@@ -7,6 +7,7 @@ import { fetchCase } from "@/lib/api/client";
 import { fetchMmrUrl } from "@/lib/api/workflow";
 import { PageHeader } from "@/components/portal/page-header";
 import { Button } from "@/components/portal/button";
+import { PdfPageViewer, useIsCompact } from "@/components/portal/pdf-page-viewer";
 
 // Records viewer (Build Spec §7.3.6): the merged medical records with page
 // navigation, so every PDF REF in a deliverable can be checked in the portal.
@@ -23,6 +24,7 @@ function Viewer() {
     staleTime: Infinity,
   });
   const total = c?.mmrPageCount ?? 0;
+  const compact = useIsCompact();
 
   return (
     <div className="space-y-4">
@@ -34,7 +36,7 @@ function Viewer() {
             : ""
         }
         actions={
-          <div className="flex items-center gap-2 text-sm">
+          <div className="hidden items-center gap-2 text-sm lg:flex">
             <Button
               variant="secondary"
               size="md"
@@ -66,14 +68,19 @@ function Viewer() {
           The merged records aren&rsquo;t available yet.
         </p>
       )}
-      {url && (
-        <iframe
-          key={page}
-          title="Merged medical records"
-          src={`${url}#page=${page}`}
-          className="portal-card h-[80vh] w-full"
-        />
-      )}
+      {url &&
+        (compact ? (
+          <div className="portal-card h-[calc(100dvh-9rem)] overflow-hidden">
+            <PdfPageViewer url={url} page={page} onPageChange={setPage} />
+          </div>
+        ) : (
+          <iframe
+            key={page}
+            title="Merged medical records"
+            src={`${url}#page=${page}`}
+            className="portal-card h-[80vh] w-full"
+          />
+        ))}
     </div>
   );
 }

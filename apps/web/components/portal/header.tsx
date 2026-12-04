@@ -53,7 +53,7 @@ export function PortalHeader({ user, onLogout }: { user: AuthUser; onLogout: () 
           width={936}
           height={267}
           priority
-          className="hidden h-9 w-auto object-contain min-[400px]:block lg:-ml-2"
+          className="h-7 w-auto object-contain min-[400px]:h-9 lg:-ml-2"
         />
       </div>
       <div className="flex flex-1 items-center justify-end gap-1.5 px-3 sm:gap-2 sm:px-5 lg:px-6">

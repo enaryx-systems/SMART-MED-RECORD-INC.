@@ -50,6 +50,7 @@ import { Stepper } from "@/components/portal/stepper";
 import { Button, SegmentedControl } from "@/components/portal/button";
 import { LineStatusPill } from "@/components/portal/line-status-pill";
 import { DownloadButtons } from "@/components/portal/download-buttons";
+import { PdfPageViewer, useIsCompact } from "@/components/portal/pdf-page-viewer";
 import { SectionEditor, verificationProgress } from "@/components/portal/workspace/section-editor";
 import {
   ChronologyPageHead,
@@ -152,6 +153,7 @@ function SourcePanel({
 }) {
   const [openDoc, setOpenDoc] = useState<CaseDocument | null>(null);
   const [showMerged, setShowMerged] = useState(pages > 0);
+  const compact = useIsCompact();
   const {
     data: url,
     isLoading,
@@ -204,14 +206,19 @@ function SourcePanel({
         </div>
         {isLoading && <p className="p-4 text-sm text-ink/50">Loading records…</p>}
         {isError && <p className="p-4 text-sm text-red-600">Could not load the merged records.</p>}
-        {url && (
-          <iframe
-            key={page}
-            title="Merged records"
-            src={`${url}#page=${page}`}
-            className="min-h-[70vh] w-full flex-1"
-          />
-        )}
+        {url &&
+          (compact ? (
+            <div className="h-[75vh]">
+              <PdfPageViewer url={url} page={page} onPageChange={setPage} />
+            </div>
+          ) : (
+            <iframe
+              key={page}
+              title="Merged records"
+              src={`${url}#page=${page}`}
+              className="min-h-[70vh] w-full flex-1"
+            />
+          ))}
       </div>
     );
 

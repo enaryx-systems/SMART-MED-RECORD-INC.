@@ -29,10 +29,16 @@ export function Card({
           title={title}
           description={description}
           actions={actions}
-          className={padded ? "px-5 pt-5" : "border-b border-pine/10 px-5 py-4"}
+          className={
+            padded
+              ? "px-4 pt-4 sm:px-5 sm:pt-5"
+              : "border-b border-pine/10 px-4 py-3 sm:px-5 sm:py-4"
+          }
         />
       )}
-      <div className={`${padded ? (hasHeader ? "px-5 pb-5 pt-4" : "p-5") : ""} ${bodyClassName}`}>
+      <div
+        className={`${padded ? (hasHeader ? "px-4 pb-4 pt-4 sm:px-5 sm:pb-5" : "p-4 sm:p-5") : ""} ${bodyClassName}`}
+      >
         {children}
       </div>
     </section>

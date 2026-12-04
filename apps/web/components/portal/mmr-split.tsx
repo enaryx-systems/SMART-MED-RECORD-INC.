@@ -25,6 +25,7 @@ import { ApiError } from "@/lib/api/client";
 import { fetchMmrUrl } from "@/lib/api/workflow";
 import { mmrHref } from "@/lib/auth/role-routes";
 import { Button, IconButton } from "@/components/portal/button";
+import { PdfPageViewer, useIsCompact } from "@/components/portal/pdf-page-viewer";
 
 // Split-screen merged records: the PDF docks to the right of the portal and
 // the page on the left keeps working (fill the estimate, assign staff, edit a
@@ -119,6 +120,9 @@ export function MmrSplitProvider({ children }: { children: React.ReactNode }) {
 /** The docked right-hand panel. Render it as a sibling after <main>. */
 export function MmrSplitPanel() {
   const { target, doc, goTo, close } = useMmrSplit();
+  const compact = useIsCompact();
+  const [docPage, setDocPage] = useState(1);
+  useEffect(() => setDocPage(1), [doc?.key]);
   const [width, setWidth] = useState(640);
   const [dragging, setDragging] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
@@ -214,6 +218,10 @@ export function MmrSplitPanel() {
           {isImage ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={doc.url} alt={doc.fileName} className="mx-auto max-w-full" />
+          ) : compact && doc.mimeType === "application/pdf" ? (
+            <div className="absolute inset-0">
+              <PdfPageViewer url={doc.url} page={docPage} onPageChange={setDocPage} />
+            </div>
           ) : isInline ? (
             <iframe
               title={doc.fileName}
@@ -241,8 +249,8 @@ export function MmrSplitPanel() {
     >
       {handle}
 
-      <div className="flex flex-wrap items-center gap-2 border-b border-mint px-3 py-2.5">
-        <BookOpen size={15} />
+      <div className="flex items-center gap-2 border-b border-mint px-3 py-2.5">
+        <BookOpen size={15} className="shrink-0" />
         <div className="mr-auto min-w-0">
           <div className="truncate text-sm font-semibold text-pine">Merged medical records</div>
           <div className="truncate text-xs text-ink/50">
@@ -250,32 +258,35 @@ export function MmrSplitPanel() {
             {pageCount} pages · page number = PDF REF
           </div>
         </div>
-        <IconButton
-          bordered
-          label="Previous page"
-          onClick={() => goTo(page - 1)}
-          disabled={page <= 1}
-        >
-          <ChevronLeft size={14} />
-        </IconButton>
-        <input
-          type="number"
-          min={1}
-          max={pageCount}
-          value={page}
-          onChange={(e) => goTo(Number(e.target.value) || 1)}
-          aria-label="Page"
-          className="portal-input !h-8 !w-16 !px-1 text-center"
-        />
-        <span className="text-xs text-ink/50">/ {pageCount}</span>
-        <IconButton
-          bordered
-          label="Next page"
-          onClick={() => goTo(page + 1)}
-          disabled={page >= pageCount}
-        >
-          <ChevronRight size={14} />
-        </IconButton>
+        {/* On phones the viewer has its own thumb-sized toolbar. */}
+        <div className="hidden items-center gap-2 lg:flex">
+          <IconButton
+            bordered
+            label="Previous page"
+            onClick={() => goTo(page - 1)}
+            disabled={page <= 1}
+          >
+            <ChevronLeft size={14} />
+          </IconButton>
+          <input
+            type="number"
+            min={1}
+            max={pageCount}
+            value={page}
+            onChange={(e) => goTo(Number(e.target.value) || 1)}
+            aria-label="Page"
+            className="portal-input !h-8 !w-16 !px-1 text-center"
+          />
+          <span className="text-xs text-ink/50">/ {pageCount}</span>
+          <IconButton
+            bordered
+            label="Next page"
+            onClick={() => goTo(page + 1)}
+            disabled={page >= pageCount}
+          >
+            <ChevronRight size={14} />
+          </IconButton>
+        </div>
         <Link
           href={mmrHref(target.caseId, page)}
           target="_blank"
@@ -300,14 +311,19 @@ export function MmrSplitPanel() {
             {error instanceof ApiError ? error.message : "Could not load the merged records."}
           </p>
         )}
-        {url && (
-          <iframe
-            key={`${url}-${page}`}
-            title="Merged medical records"
-            src={`${url}#page=${page}&view=FitH&navpanes=0`}
-            className="h-full w-full"
-          />
-        )}
+        {url &&
+          (compact ? (
+            <div className="absolute inset-0">
+              <PdfPageViewer url={url} page={page} onPageChange={goTo} />
+            </div>
+          ) : (
+            <iframe
+              key={`${url}-${page}`}
+              title="Merged medical records"
+              src={`${url}#page=${page}&view=FitH&navpanes=0`}
+              className="h-full w-full"
+            />
+          ))}
         {dragging && <div className="absolute inset-0 cursor-col-resize" />}
       </div>
     </aside>
