@@ -45,7 +45,7 @@ services:
       # Browser origins allowed to call the API (`*` = Vercel preview URLs).
       # Add your own domain here once it's connected.
       - key: CORS_ORIGINS
-        value: https://smart-med-records.vercel.app,https://smart-med-records-*-enaryx-s-projects.vercel.app
+        value: https://smart-med-records.vercel.app,https://web-three-eosin-4gd9ga7lc1.vercel.app,https://smart-med-records-*-enaryx-s-projects.vercel.app
       - key: APP_URL # same URL — used for links in emails
         sync: false
       - key: CLERK_SECRET_KEY
