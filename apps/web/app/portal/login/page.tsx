@@ -206,6 +206,18 @@ export default function PortalLoginPage() {
             </div>
           ) : noAccount ? (
             <NoAccessCard onRequest={() => setRequesting(true)} />
+          ) : isSignedIn ? (
+            // Signed in and still loading the account: never render <SignIn>
+            // here — Clerk would bounce a signed-in user straight back to
+            // /portal and the two pages would loop.
+            <div className="flex flex-col items-center gap-3 rounded-2xl border-2 border-pine/15 bg-white px-6 py-10 text-center">
+              <span className="h-8 w-8 animate-spin rounded-full border-4 border-mint border-t-emerald" />
+              <p className="font-semibold text-pine">Opening your portal…</p>
+              <p className="text-sm text-ink/55">
+                If nobody has used the portal for a while, the server takes up to a minute to wake
+                up.
+              </p>
+            </div>
           ) : (
             <>
               <SignIn

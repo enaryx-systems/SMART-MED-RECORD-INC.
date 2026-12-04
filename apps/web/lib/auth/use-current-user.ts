@@ -13,6 +13,7 @@ export function useCurrentUser() {
     queryKey: ["me"],
     queryFn: fetchMe,
     enabled: isLoaded && !!isSignedIn,
+    retry: 1,
     staleTime: 5 * 60 * 1000,
   });
 
