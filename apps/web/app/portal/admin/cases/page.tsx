@@ -158,7 +158,12 @@ function AdminCasesTable() {
     <div className="space-y-6">
       <PageHeader title="Case queue" description="Every case across every organization." />
 
-      <StatusFilterCards baseHref="/portal/admin/cases" status={status} stats={stats} />
+      <StatusFilterCards
+        baseHref="/portal/admin/cases"
+        status={status}
+        stats={stats}
+        hide={["DRAFT"]}
+      />
 
       <SearchFilterBar
         search={search}

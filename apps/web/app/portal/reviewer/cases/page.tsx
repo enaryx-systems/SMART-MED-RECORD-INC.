@@ -140,7 +140,12 @@ function ReviewerCasesTable() {
     <div className="space-y-6">
       <PageHeader title="My queue" description="Cases assigned to you for review and delivery." />
 
-      <StatusFilterCards baseHref="/portal/reviewer/cases" status={status} stats={stats} />
+      <StatusFilterCards
+        baseHref="/portal/reviewer/cases"
+        status={status}
+        stats={stats}
+        hide={["DRAFT"]}
+      />
 
       <SearchFilterBar
         search={search}

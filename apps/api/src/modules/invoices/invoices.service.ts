@@ -135,6 +135,7 @@ export class InvoicesService {
     return this.prisma.case.findMany({
       where: {
         invoiceLineItem: null,
+        status: { not: "DRAFT" }, // a client's unsubmitted draft isn't billable
         ...(organizationId ? { organizationId } : {}),
       },
       orderBy: { createdAt: "desc" },

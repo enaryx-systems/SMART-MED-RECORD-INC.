@@ -83,10 +83,13 @@ export function StatusFilterCards({
   baseHref,
   status,
   stats,
+  hide = [],
 }: {
   baseHref: string;
   status?: CaseStatus;
   stats?: CaseStats;
+  /** Statuses this viewer never sees (staff: DRAFT — a client's own unsubmitted case). */
+  hide?: CaseStatus[];
 }) {
   return (
     <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -98,7 +101,7 @@ export function StatusFilterCards({
         active={!status}
         icon={LayoutGrid}
       />
-      {CASE_STATUSES.map((s) => (
+      {CASE_STATUSES.filter((s) => !hide.includes(s)).map((s) => (
         <Card
           key={s}
           href={`${baseHref}?status=${s}`}

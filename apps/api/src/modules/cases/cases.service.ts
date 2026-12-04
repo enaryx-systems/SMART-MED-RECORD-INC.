@@ -98,11 +98,15 @@ export class CasesService {
 
   // Tenant / assignment scope applied to every case query. Staff see cases
   // where they hold any role on any order line (plus the legacy case-level
-  // reviewer); BILLING has no case-content access (CLAUDE.md).
+  // reviewer); BILLING has no case-content access (CLAUDE.md). A DRAFT case
+  // is the client's own until they submit it: staff never see it.
   scopeFor(user: AuthUser): Prisma.CaseWhereInput {
+    if (user.role === Role.CLIENT) return { organizationId: user.organizationId };
+    return { AND: [{ status: { not: CaseStatus.DRAFT } }, this.staffScope(user)] };
+  }
+
+  private staffScope(user: AuthUser): Prisma.CaseWhereInput {
     switch (user.role) {
-      case Role.CLIENT:
-        return { organizationId: user.organizationId };
       case Role.PRODUCER:
         return { lines: { some: { producerId: user.id } } };
       case Role.AUDITOR:
