@@ -17,6 +17,7 @@ import {
   Check,
   CheckCircle2,
   Circle,
+  FileClock,
   Eye,
   Info,
   Loader2,
@@ -28,15 +29,17 @@ import { Button } from "@/components/portal/button";
 
 // Case workspace as a checklist of steps: the case overview, the merged
 // records and index, one page per service the client ordered, then billing
-// and activity. One step shows at a time. Each step has a Save: once saved
-// the checklist ticks it green; leaving a step without saving marks it
-// yellow ("Not saved") until it is saved. The marks are kept per case in the
-// browser, so they survive a refresh.
+// and activity. One step shows at a time. Each step has "Save draft" and
+// "Save": Save ticks it green, Save draft keeps the work and marks it
+// "Draft". Nothing saves on its own — leaving a step with edits that were
+// neither saved nor drafted asks first, then throws them away, and the step
+// shows yellow ("Not saved"). The marks are kept per case in the browser, so
+// they survive a refresh.
 
 /** What the page knows about a step. */
 export type StepState = "done" | "progress" | "review" | "todo" | "locked" | "info";
 /** What the checklist shows: the page's state plus the user's saves. */
-type ViewState = StepState | "saved" | "unsaved";
+type ViewState = StepState | "saved" | "draft" | "unsaved";
 
 export interface CaseStep {
   id: string;
@@ -50,9 +53,13 @@ export interface CaseStep {
   render: () => ReactNode;
 }
 
+interface StepSaver {
+  save: () => Promise<boolean>;
+  isDirty: () => boolean;
+}
 interface StepsContext {
   markSaved: (stepId: string) => void;
-  setSaver: (fn: (() => Promise<boolean>) | null) => void;
+  setSaver: (saver: StepSaver | null) => void;
 }
 const Ctx = createContext<StepsContext | null>(null);
 
@@ -60,16 +67,17 @@ const Ctx = createContext<StepsContext | null>(null);
 export const useStepSaved = () => useContext(Ctx)?.markSaved ?? null;
 
 /**
- * Registers what the step's Save button does (e.g. save the deliverable
- * form). Resolve `true` when saved. Steps without one are simply confirmed.
+ * Registers what the step's Save / Save draft buttons do (e.g. save the
+ * deliverable form; resolve `true` when saved) and whether it has edits that
+ * aren't saved yet. Steps without one are simply confirmed.
  */
-export function useStepSaver(fn: () => Promise<boolean>) {
+export function useStepSaver(fn: () => Promise<boolean>, isDirty: () => boolean = () => false) {
   const ctx = useContext(Ctx);
-  const ref = useRef(fn);
-  ref.current = fn;
+  const ref = useRef({ fn, isDirty });
+  ref.current = { fn, isDirty };
   useEffect(() => {
     if (!ctx) return;
-    ctx.setSaver(() => ref.current());
+    ctx.setSaver({ save: () => ref.current.fn(), isDirty: () => ref.current.isDirty() });
     return () => ctx.setSaver(null);
   }, [ctx]);
 }
@@ -77,6 +85,7 @@ export function useStepSaver(fn: () => Promise<boolean>) {
 const STATE: Record<ViewState, { label: string; tone: string; icon: typeof Circle }> = {
   done: { label: "Complete", tone: "text-emerald", icon: CheckCircle2 },
   saved: { label: "Saved", tone: "text-emerald", icon: CheckCircle2 },
+  draft: { label: "Draft", tone: "text-gold", icon: FileClock },
   unsaved: { label: "Not saved", tone: "text-amber-600", icon: AlertTriangle },
   progress: { label: "In progress", tone: "text-gold", icon: PencilLine },
   review: { label: "In review", tone: "text-[#2F6F9F]", icon: Eye },
@@ -97,10 +106,11 @@ const card = "portal-card";
 
 interface Marks {
   saved: string[];
+  draft: string[];
   skipped: string[];
 }
 
-const NO_MARKS: Marks = { saved: [], skipped: [] };
+const NO_MARKS: Marks = { saved: [], draft: [], skipped: [] };
 
 /** This case's saved / not-saved marks from browser storage (empty if none or unreadable). */
 function readMarks(storageKey?: string): Marks {
@@ -109,7 +119,9 @@ function readMarks(storageKey?: string): Marks {
     const m = JSON.parse(
       window.localStorage.getItem(`case-steps:${storageKey}`) ?? "null",
     ) as Marks | null;
-    return m && Array.isArray(m.saved) && Array.isArray(m.skipped) ? m : NO_MARKS;
+    return m && Array.isArray(m.saved) && Array.isArray(m.skipped)
+      ? { ...m, draft: Array.isArray(m.draft) ? m.draft : [] }
+      : NO_MARKS;
   } catch {
     return NO_MARKS;
   }
@@ -129,9 +141,9 @@ export function CaseSteps({
   // Read the stored marks while creating the state, so nothing can write the
   // empty starting value over them first (React runs effects twice in dev).
   const [marks, setMarks] = useState<Marks>(() => readMarks(storageKey));
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState<"" | "draft" | "final">("");
   const [flash, setFlash] = useState<"" | "ok" | "err">("");
-  const saverRef = useRef<(() => Promise<boolean>) | null>(null);
+  const saverRef = useRef<StepSaver | null>(null);
   const topRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
 
@@ -149,12 +161,19 @@ export function CaseSteps({
     (id: string) =>
       setMarks((m) => ({
         saved: m.saved.includes(id) ? m.saved : [...m.saved, id],
+        draft: m.draft.filter((x) => x !== id),
         skipped: m.skipped.filter((x) => x !== id),
       })),
     [],
   );
+  const markDraft = (id: string) =>
+    setMarks((m) => ({
+      saved: m.saved.filter((x) => x !== id),
+      draft: m.draft.includes(id) ? m.draft : [...m.draft, id],
+      skipped: m.skipped.filter((x) => x !== id),
+    }));
   const ctx = useMemo<StepsContext>(
-    () => ({ markSaved, setSaver: (fn) => (saverRef.current = fn) }),
+    () => ({ markSaved, setSaver: (saver) => (saverRef.current = saver) }),
     [markSaved],
   );
 
@@ -162,6 +181,7 @@ export function CaseSteps({
     (s: CaseStep): ViewState => {
       if (s.state === "locked" || s.state === "done") return s.state;
       if (marks.saved.includes(s.id)) return "saved";
+      if (marks.draft.includes(s.id)) return "draft";
       if (marks.skipped.includes(s.id)) return "unsaved";
       return s.state;
     },
@@ -173,6 +193,8 @@ export function CaseSteps({
     // "Saved"; once the line moves (In progress, Under review…) that status is shown too.
     if (v === "saved")
       return s.stateLabel && s.state !== "todo" ? `Saved · ${s.stateLabel}` : "Saved";
+    if (v === "draft")
+      return s.stateLabel && s.state !== "todo" ? `Draft · ${s.stateLabel}` : "Draft saved";
     if (v === "unsaved") return "Not saved";
     return s.stateLabel ?? STATE[v].label;
   };
@@ -199,8 +221,21 @@ export function CaseSteps({
 
   const go = (i: number) => {
     if (i < 0 || i >= steps.length || i === current) return;
-    // Leaving a step that wasn't saved marks it yellow.
-    if (step && !["locked", "done"].includes(step.state) && !marks.saved.includes(step.id))
+    // Edits that were neither saved nor drafted are thrown away on leaving.
+    if (
+      saverRef.current?.isDirty() &&
+      !window.confirm(
+        "This step has changes that aren't saved. Leave and discard them?\n\nChoose Cancel, then Save or Save draft, to keep them.",
+      )
+    )
+      return;
+    // Leaving a step that wasn't saved (or drafted) marks it yellow.
+    if (
+      step &&
+      !["locked", "done"].includes(step.state) &&
+      !marks.saved.includes(step.id) &&
+      !marks.draft.includes(step.id)
+    )
       setMarks((m) =>
         m.skipped.includes(step.id) ? m : { ...m, skipped: [...m.skipped, step.id] },
       );
@@ -210,17 +245,17 @@ export function CaseSteps({
     topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  const save = async () => {
-    if (!step || step.state === "locked") return;
-    setSaving(true);
+  const save = async (mode: "draft" | "final") => {
+    if (!step || step.state === "locked" || saving) return;
+    setSaving(mode);
     let ok = true;
     try {
-      if (saverRef.current) ok = await saverRef.current();
+      if (saverRef.current) ok = await saverRef.current.save();
     } catch {
       ok = false;
     }
-    setSaving(false);
-    if (ok) markSaved(step.id);
+    setSaving("");
+    if (ok) (mode === "final" ? markSaved : markDraft)(step.id);
     setFlash(ok ? "ok" : "err");
     window.setTimeout(() => setFlash(""), 3000);
   };
@@ -250,6 +285,9 @@ export function CaseSteps({
             <div className="hidden items-center gap-3 text-xs text-ink/60 md:flex">
               <span className="flex items-center gap-1">
                 <span className="h-2.5 w-2.5 rounded-full bg-emerald" /> Saved
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="h-2.5 w-2.5 rounded-full bg-gold" /> Draft
               </span>
               <span className="flex items-center gap-1">
                 <span className="h-2.5 w-2.5 rounded-full bg-amber-400" /> Not saved
@@ -329,9 +367,11 @@ export function CaseSteps({
             className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
               stepView === "unsaved"
                 ? "border-amber-300 bg-amber-50"
-                : isGreen(stepView)
-                  ? "border-emerald/30 bg-emerald/5"
-                  : "border-pine/15 bg-white"
+                : stepView === "draft"
+                  ? "border-gold/40 bg-gold/5"
+                  : isGreen(stepView)
+                    ? "border-emerald/30 bg-emerald/5"
+                    : "border-pine/15 bg-white"
             } ${STATE[stepView].tone}`}
           >
             <StateIcon state={stepView} size={14} />
@@ -358,9 +398,11 @@ export function CaseSteps({
         <StepNav
           prev={prev ? { title: prev.title, onClick: () => go(current - 1) } : undefined}
           next={next ? { title: next.title, onClick: () => go(current + 1) } : undefined}
-          onSave={step.state === "locked" ? undefined : save}
+          onSave={step.state === "locked" ? undefined : () => void save("final")}
+          onDraft={step.state === "locked" ? undefined : () => void save("draft")}
           saving={saving}
           saved={isGreen(stepView)}
+          drafted={stepView === "draft"}
           flash={flash}
           allDone={!next && greenCount === steps.length}
         />
@@ -443,16 +485,20 @@ function StepNav({
   prev,
   next,
   onSave,
+  onDraft,
   saving,
   saved,
+  drafted,
   flash,
   allDone,
 }: {
   prev?: { title: string; onClick: () => void };
   next?: { title: string; onClick: () => void };
   onSave?: () => void;
-  saving: boolean;
+  onDraft?: () => void;
+  saving: "" | "draft" | "final";
   saved: boolean;
+  drafted: boolean;
   flash: "" | "ok" | "err";
   allDone: boolean;
 }) {
@@ -462,7 +508,7 @@ function StepNav({
         <Button variant="secondary" onClick={prev?.onClick} disabled={!prev}>
           <ArrowLeft size={16} />
           <span className="hidden md:inline">{prev ? `Previous: ${prev.title}` : "Previous"}</span>
-          <span className="md:hidden">Back</span>
+          <span className="hidden min-[420px]:inline md:hidden">Back</span>
         </Button>
         <div className="flex items-center gap-2">
           {/* Success shows on the button itself; only a failure gets a message. */}
@@ -471,21 +517,40 @@ function StepNav({
               Could not save
             </span>
           )}
+          {onDraft && (
+            <Button
+              variant="secondary"
+              onClick={onDraft}
+              disabled={!!saving}
+              title="Keep your work as a draft — the step isn't marked done"
+              className={drafted ? "!border-gold/40 !bg-gold/5" : ""}
+            >
+              {saving === "draft" ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : (
+                <FileClock size={16} />
+              )}
+              <span className="hidden sm:inline">
+                {saving === "draft" ? "Saving…" : drafted ? "Draft saved" : "Save draft"}
+              </span>
+              <span className="sm:hidden">{saving === "draft" ? "…" : "Draft"}</span>
+            </Button>
+          )}
           {onSave && (
             <Button
               variant="outline"
               onClick={onSave}
-              disabled={saving}
+              disabled={!!saving}
               className={saved ? "!border-emerald/40 !bg-emerald/5" : ""}
             >
-              {saving ? (
+              {saving === "final" ? (
                 <Loader2 size={16} className="animate-spin" />
               ) : saved ? (
                 <CheckCircle2 size={16} />
               ) : (
                 <Save size={16} />
               )}
-              {saving ? "Saving…" : saved ? "Saved" : "Save"}
+              {saving === "final" ? "Saving…" : saved ? "Saved" : "Save"}
             </Button>
           )}
           {next ? (

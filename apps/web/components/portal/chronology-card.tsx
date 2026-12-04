@@ -261,10 +261,7 @@ function CaseDeliverableCard({
   const [view, setView] = useState<"form" | "word">("form");
   const dirtyRef = useRef(false);
   const markSaved = useStepSaved();
-  const latest = useRef({ content, base, lineId: line?.id });
-  latest.current = { content, base, lineId: line?.id };
   const autoFilled = useRef(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (!ws?.deliverable?.content || dirtyRef.current) return;
@@ -274,7 +271,6 @@ function CaseDeliverableCard({
 
   const flush = useCallback(async () => {
     if (!dirtyRef.current || !content || !base || !line) return true;
-    if (timer.current) clearTimeout(timer.current);
     setSaveState("saving");
     try {
       const saved = await saveContent(line.id, content, base);
@@ -290,40 +286,16 @@ function CaseDeliverableCard({
     }
   }, [content, base, line]);
 
-  /** Explicit save (card's Save or the step's Save): saves, then ticks the checklist. */
+  /** The card's own Save (outside the case steps): saves, then shows "Saved". */
   const saveNow = useCallback(async () => {
     const ok = await flush();
-    if (ok) {
-      setSaveState("saved");
-      if (line) markSaved?.(line.service);
-    }
+    if (ok) setSaveState("saved");
     return ok;
-  }, [flush, line, markSaved]);
-  useStepSaver(saveNow);
-
-  // Leaving the step (Next / Previous) with edits not yet saved: save them now.
-  useEffect(
-    () => () => {
-      const { content: c, base: b, lineId } = latest.current;
-      if (!dirtyRef.current || !c || !b || !lineId) return;
-      void saveContent(lineId, c, b)
-        .then(() => {
-          queryClient.invalidateQueries({ queryKey: ["workspace", lineId] });
-        })
-        .catch(() => undefined);
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  );
-
-  useEffect(() => {
-    if (!dirtyRef.current) return;
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => void flush(), 1500);
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
-    };
-  }, [content, flush]);
+  }, [flush]);
+  // Inside the case steps, the step's "Save draft" / "Save" buttons save this
+  // form; the steps tick the checklist. Nothing saves on its own — leaving
+  // the step without saving throws the edits away.
+  useStepSaver(saveNow, () => dirtyRef.current);
 
   const fill = useMutation({
     mutationFn: async () => {
@@ -412,8 +384,8 @@ function CaseDeliverableCard({
             {saveState === "error" && <AlertTriangle size={12} className="text-red-600" />}
             {
               {
-                idle: "All changes saved",
-                dirty: "Unsaved…",
+                idle: "No unsaved changes",
+                dirty: "Unsaved changes",
                 saving: "Saving…",
                 saved: "Saved",
                 error: "Not saved",
@@ -426,7 +398,7 @@ function CaseDeliverableCard({
             size="md"
             disabled={saveState === "saving"}
             onClick={() => void saveNow()}
-            title="Save now (changes also save automatically)"
+            title="Save your changes (unsaved changes are lost when you leave)"
           >
             <Save size={14} /> {saveState === "saving" ? "Saving…" : "Save"}
           </Button>
@@ -455,7 +427,6 @@ function CaseDeliverableCard({
               aria-label="View"
               value={view}
               onChange={(v) => {
-                if (v === "word") void flush();
                 setView(v);
               }}
               options={[
@@ -508,6 +479,12 @@ function CaseDeliverableCard({
 
           {view === "word" ? (
             <div className="mt-4 rounded-xl bg-[#e9ecef] p-4">
+              {saveState === "dirty" && (
+                <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
+                  This shows the last saved version. Save (or save as a draft) to see your latest
+                  changes here.
+                </p>
+              )}
               {previewLoading && !previewHtml && (
                 <p className="text-sm text-ink/50">Rendering page…</p>
               )}
