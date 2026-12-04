@@ -82,12 +82,12 @@ export default function PortalDashboardPage() {
         />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card title="Status distribution">
           <DonutChart slices={slices} />
         </Card>
         <Card title="Cases by status">
-          <BarChart bars={slices} />
+          <BarChart bars={slices} integer />
         </Card>
       </div>
     </div>

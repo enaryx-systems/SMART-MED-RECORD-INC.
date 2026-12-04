@@ -248,7 +248,7 @@ export default function ReportsPage() {
         )}
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card title="Delivered by service" description="Services in cases delivered in the period">
           {data?.byService.length ? (
             <ServiceBars rows={data.byService} />

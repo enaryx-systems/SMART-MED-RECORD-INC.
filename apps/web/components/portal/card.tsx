@@ -23,7 +23,7 @@ export function Card({
 }) {
   const hasHeader = title || description || actions;
   return (
-    <section {...rest} className={`portal-card ${className}`}>
+    <section {...rest} className={`portal-card min-w-0 ${className}`}>
       {hasHeader && (
         <CardHeader
           title={title}

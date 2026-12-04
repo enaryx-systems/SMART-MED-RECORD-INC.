@@ -47,7 +47,7 @@ export function BarChart({
   const minWidth = 32 + bars.length * 44;
   return (
     <div className="no-scrollbar -mx-1 w-full overflow-x-auto px-1">
-      <div style={{ minWidth }}>
+      <div className="pt-3" style={{ minWidth }}>
         <div className="flex" style={{ height }}>
           {/* y-axis */}
           <div className="relative w-8 shrink-0">

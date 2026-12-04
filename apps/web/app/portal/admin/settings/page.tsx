@@ -68,7 +68,7 @@ export default function SettingsPage() {
         }
       />
       {message && <p className="rounded-lg bg-mint/50 px-4 py-2 text-sm text-pine">{message}</p>}
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="portal-card portal-card-pad">
           <h3 className="portal-section-title mb-4 text-pine">Estimate calculator</h3>
           <div className="grid gap-3 sm:grid-cols-2">

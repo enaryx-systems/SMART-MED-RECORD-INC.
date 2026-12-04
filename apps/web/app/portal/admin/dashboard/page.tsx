@@ -122,9 +122,9 @@ export default function AdminDashboardPage() {
         />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card title="Cases by status">
-          <BarChart bars={statusSlices} />
+          <BarChart bars={statusSlices} integer />
         </Card>
         <Card title="Cases by organization">
           {orgSlices.length > 0 ? (
