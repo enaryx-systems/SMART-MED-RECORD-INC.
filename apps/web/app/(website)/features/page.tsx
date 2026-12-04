@@ -403,7 +403,7 @@ export default function Features() {
               </p>
               <div className="mt-8 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3">
                 <Link
-                  href="/login"
+                  href="/portal/login"
                   className="inline-flex min-w-0 items-center justify-center gap-2 rounded-xl bg-emerald px-6 py-4 text-center font-semibold text-cream shadow-lg max-sm:gap-1 max-sm:rounded-lg max-sm:!px-2 max-sm:!py-2.5 max-sm:!text-[9px] max-sm:leading-tight"
                 >
                   Explore the portal

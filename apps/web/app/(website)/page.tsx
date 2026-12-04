@@ -130,7 +130,7 @@ export default function Home() {
             </p>
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
               <Link
-                href="/login"
+                href="/portal/login"
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald px-6 py-4 font-semibold text-white shadow-xl shadow-emerald/20"
               >
                 <UploadCloud size={19} /> Upload records securely
