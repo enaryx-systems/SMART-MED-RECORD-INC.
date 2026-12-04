@@ -1,3 +1,20 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+/** True below Tailwind's `sm` breakpoint (phones). */
+function usePhone() {
+  const [phone, setPhone] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 639px)");
+    const update = () => setPhone(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+  return phone;
+}
+
 interface Bar {
   label: string;
   value: number;
@@ -27,6 +44,7 @@ export function BarChart({
   integer = false,
   format = String,
   valueLabels = true,
+  legendOnPhone = false,
 }: {
   bars: Bar[];
   height?: number;
@@ -38,16 +56,27 @@ export function BarChart({
   format?: (v: number) => string;
   /** Print each value above its column; turn off for dense series (hover still shows it). */
   valueLabels?: boolean;
+  /**
+   * Phones: colour each column, drop the squeezed x-axis labels and list
+   * colour → label → value underneath instead (for categorical series).
+   */
+  legendOnPhone?: boolean;
 }) {
+  const legend = usePhone() && legendOnPhone;
+  if (legend) {
+    multicolor = true;
+    height = Math.min(height, 150);
+  }
   const max = Math.max(0, ...bars.map((b) => b.value));
   const { top, step } = niceAxis(max, integer);
   const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => top - i * step);
 
   // Each column keeps ~44px so labels stay readable; narrow screens scroll.
-  const minWidth = 32 + bars.length * 44;
+  // With the colour key there are no labels to protect, so columns share the width.
+  const minWidth = legend ? 0 : 32 + bars.length * 44;
   return (
     <div className="no-scrollbar -mx-1 w-full overflow-x-auto px-1">
-      <div className="pt-3" style={{ minWidth }}>
+      <div className="pt-6" style={{ minWidth }}>
         <div className="flex" style={{ height }}>
           {/* y-axis */}
           <div className="relative w-8 shrink-0">
@@ -102,17 +131,32 @@ export function BarChart({
           </div>
         </div>
         {/* x-axis labels */}
-        <div className="ml-8 mt-2 flex gap-1 px-1 sm:gap-2">
-          {bars.map((b) => (
-            <span
-              key={b.label}
-              className="line-clamp-2 flex-1 break-words text-center text-2xs leading-tight text-ink/50"
-              title={b.label}
-            >
-              {b.label}
-            </span>
-          ))}
-        </div>
+        {legend ? (
+          <ul className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2">
+            {bars.map((b) => (
+              <li key={b.label} className="flex min-w-0 items-center gap-2 text-xs">
+                <span
+                  className="h-2.5 w-2.5 shrink-0 rounded-sm"
+                  style={{ backgroundColor: b.color }}
+                />
+                <span className="min-w-0 flex-1 truncate text-ink/65">{b.label}</span>
+                <span className="font-semibold tabular-nums text-ink">{format(b.value)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="ml-8 mt-2 flex gap-1 px-1 sm:gap-2">
+            {bars.map((b) => (
+              <span
+                key={b.label}
+                className="line-clamp-2 flex-1 break-words text-center text-2xs leading-tight text-ink/50"
+                title={b.label}
+              >
+                {b.label}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

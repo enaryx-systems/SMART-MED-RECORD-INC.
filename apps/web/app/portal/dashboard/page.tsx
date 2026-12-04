@@ -87,7 +87,7 @@ export default function PortalDashboardPage() {
           <DonutChart slices={slices} />
         </Card>
         <Card title="Cases by status">
-          <BarChart bars={slices} integer />
+          <BarChart bars={slices} integer legendOnPhone />
         </Card>
       </div>
     </div>

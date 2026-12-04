@@ -23,9 +23,9 @@ export function DonutChart({
   let offset = 0;
 
   return (
-    <div className="flex flex-col items-center gap-8 sm:flex-row">
+    <div className="flex flex-col items-center gap-4 sm:flex-row sm:gap-8">
       <div className="relative shrink-0">
-        <svg width="160" height="160" viewBox="0 0 160 160" className="-rotate-90">
+        <svg viewBox="0 0 160 160" className="h-32 w-32 -rotate-90 sm:h-40 sm:w-40">
           <circle cx="80" cy="80" r={radius} fill="none" stroke="#EEF3F1" strokeWidth={stroke} />
           {total > 0 &&
             slices
