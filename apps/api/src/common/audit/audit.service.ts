@@ -1,6 +1,7 @@
 import { Global, Injectable, Logger, Module } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import type { AuthUser } from "../auth/auth-user";
+import { requestContext } from "./request-context";
 
 export interface AuditEntry {
   action: string;
@@ -26,7 +27,7 @@ export class AuditService {
           caseId: entry.caseId ?? null,
           action: entry.action,
           target: entry.target ?? null,
-          ip: entry.ip ?? null,
+          ip: entry.ip ?? requestContext.getStore()?.ip ?? null,
         },
       });
     } catch (err) {

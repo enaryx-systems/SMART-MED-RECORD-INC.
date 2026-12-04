@@ -3,6 +3,7 @@ import { ValidationPipe } from "@nestjs/common";
 import { SwaggerModule, DocumentBuilder } from "@nestjs/swagger";
 import * as Sentry from "@sentry/nestjs";
 import { AppModule } from "./app.module";
+import { requestContextMiddleware } from "./common/audit/request-context";
 
 // Initializing with an empty DSN is Sentry's own documented no-op path —
 // nothing to gate manually when SENTRY_DSN is unset.
@@ -29,6 +30,8 @@ function corsOrigins(): (string | RegExp)[] {
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
+  // Lets the audit log record each caller's IP address.
+  app.use(requestContextMiddleware);
   app.setGlobalPrefix("api");
   app.useGlobalPipes(
     new ValidationPipe({
