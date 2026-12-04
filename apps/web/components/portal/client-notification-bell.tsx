@@ -5,23 +5,34 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { Bell, PackageCheck } from "lucide-react";
 import { fetchCases } from "@/lib/api/client";
-import type { CaseStatus } from "@/lib/types/portal";
+import type { Case, CaseStatus } from "@/lib/types/portal";
+import { OpenedMark } from "./notification-bell";
+import {
+  NOTIFICATION_LIST_CLASS,
+  NOTIFICATION_POPOVER_CLASS,
+  notificationRowClass,
+  useOpenedNotifications,
+} from "./use-opened-notifications";
 
 const REFRESH_MS = 60_000;
 const WINDOW_MS = 30 * 86_400_000;
-const SEEN_KEY = "client-bell-seen";
+/** Older builds cleared the whole badge when the bell opened; sends before that count as opened. */
+const LEGACY_SEEN_KEY = "client-bell-seen";
 const DELIVERED: CaseStatus[] = ["DELIVERED", "FOLLOW_UP", "PAYMENT_PENDING", "CLOSED"];
 
 /**
  * The client's bell: cases whose deliverables were sent to them in the last
- * 30 days. The badge counts sends since the bell was last opened.
+ * 30 days. The badge counts the ones not clicked open yet.
  */
 export function ClientNotificationBell() {
   const [open, setOpen] = useState(false);
-  const [seenAt, setSeenAt] = useState(() =>
-    typeof window === "undefined" ? 0 : Number(window.localStorage.getItem(SEEN_KEY) ?? 0),
-  );
+  const [legacySeenAt, setLegacySeenAt] = useState(0);
+  const { isOpened, markOpened } = useOpenedNotifications("client-bell-opened");
   const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setLegacySeenAt(Number(window.localStorage.getItem(LEGACY_SEEN_KEY) ?? 0));
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -43,22 +54,15 @@ export function ClientNotificationBell() {
   const sent = (data?.data ?? [])
     .filter((c) => c.sentToClientAt && now - Date.parse(c.sentToClientAt) < WINDOW_MS)
     .sort((a, b) => Date.parse(b.sentToClientAt!) - Date.parse(a.sentToClientAt!));
-  const unread = sent.filter((c) => Date.parse(c.sentToClientAt!) > seenAt).length;
-
-  const toggle = () => {
-    setOpen((v) => !v);
-    if (!open) {
-      const t = Date.now();
-      setSeenAt(t);
-      window.localStorage.setItem(SEEN_KEY, String(t));
-    }
-  };
+  const key = (c: Case) => `sent:${c.id}:${c.sentToClientAt}`;
+  const opened = (c: Case) => isOpened(key(c)) || Date.parse(c.sentToClientAt!) <= legacySeenAt;
+  const unread = sent.filter((c) => !opened(c)).length;
 
   return (
     <div className="relative" ref={ref}>
       <button
         type="button"
-        onClick={toggle}
+        onClick={() => setOpen((v) => !v)}
         aria-haspopup="true"
         aria-expanded={open}
         aria-label={unread ? `Notifications (${unread} new)` : "Notifications"}
@@ -75,11 +79,11 @@ export function ClientNotificationBell() {
       </button>
 
       {open && (
-        <div className="portal-popover absolute right-0 top-[calc(100%+10px)] z-popover w-96 max-w-[92vw] overflow-hidden">
+        <div className={NOTIFICATION_POPOVER_CLASS}>
           <div className="border-b border-mint px-5 py-3">
             <h3 className="portal-card-title text-pine">Notifications</h3>
           </div>
-          <div className="no-scrollbar max-h-96 overflow-y-auto p-2">
+          <div className={`${NOTIFICATION_LIST_CLASS} p-2`}>
             {sent.length === 0 && (
               <p className="px-3 py-6 text-center text-sm text-ink/50">
                 You&rsquo;re all caught up.
@@ -89,19 +93,23 @@ export function ClientNotificationBell() {
               <Link
                 key={c.id}
                 href={`/portal/cases/${c.id}`}
-                onClick={() => setOpen(false)}
-                className="flex items-start gap-2.5 rounded-xl px-3 py-2.5 transition-colors duration-fast hover:bg-mint/30"
+                onClick={() => {
+                  markOpened(key(c));
+                  setOpen(false);
+                }}
+                className={notificationRowClass(opened(c))}
               >
                 <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald/10 text-emerald">
                   <PackageCheck size={14} />
                 </span>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-semibold text-ink">{c.matterName}</div>
                   <div className="text-xs text-ink/50">
                     {c.caseNumber} · deliverables and invoice ready ·{" "}
                     {new Date(c.sentToClientAt!).toLocaleDateString()}
                   </div>
                 </div>
+                <OpenedMark opened={opened(c)} />
               </Link>
             ))}
           </div>
