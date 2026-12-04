@@ -2,7 +2,7 @@
 
 import { useAuth } from "@clerk/nextjs";
 import { useQuery } from "@tanstack/react-query";
-import { fetchMe } from "@/lib/api/client";
+import { ApiError, fetchMe } from "@/lib/api/client";
 
 // Clerk owns identity/session; role and organizationId still live in our own
 // Prisma User table, so every portal page that needs them fetches /auth/me
@@ -20,5 +20,13 @@ export function useCurrentUser() {
     user: query.data ?? null,
     isLoading: !isLoaded || (!!isSignedIn && query.isLoading),
     isSignedIn: !!isSignedIn,
+    /** Signed in to Clerk, but the API has no active portal account for them. */
+    noAccount:
+      !!isSignedIn &&
+      query.error instanceof ApiError &&
+      [401, 403, 404].includes(query.error.status),
+    /** Signed in, but the API couldn't be reached (asleep, down, or blocked). */
+    unreachable: !!isSignedIn && query.isError && !(query.error instanceof ApiError),
+    retry: () => void query.refetch(),
   };
 }

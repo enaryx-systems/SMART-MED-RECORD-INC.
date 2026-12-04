@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { SignIn } from "@clerk/nextjs";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { SignIn, useClerk, useUser } from "@clerk/nextjs";
+import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { ArrowLeft, CheckCircle2, ShieldCheck, UserPlus } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/portal/button";
@@ -115,8 +117,42 @@ function RequestAccessForm({ onBack }: { onBack: () => void }) {
   );
 }
 
+/**
+ * Signed in to Clerk, but there is no active portal account for that email
+ * (not created by an admin, deactivated, or a different Clerk login). Without
+ * this, /portal and /portal/login would bounce between each other blank.
+ */
+function NoAccessCard({ onRequest }: { onRequest: () => void }) {
+  const { signOut } = useClerk();
+  const { user } = useUser();
+  const email = user?.primaryEmailAddress?.emailAddress;
+  return (
+    <div className="rounded-2xl border-2 border-pine/15 bg-white px-6 py-8">
+      <h2 className="text-2xl text-pine">No portal access yet</h2>
+      <p className="mt-2 text-sm text-ink/60">
+        You&rsquo;re signed in{email ? ` as ${email}` : ""}, but this login isn&rsquo;t set up for
+        the portal. Sign in with the account our team created for you, or request access.
+      </p>
+      <div className="mt-6 flex flex-col gap-2">
+        <Button onClick={() => signOut({ redirectUrl: "/portal/login" })}>
+          Sign out and use another account
+        </Button>
+        <Button variant="secondary" onClick={onRequest}>
+          <UserPlus size={14} /> Request access
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export default function PortalLoginPage() {
   const [requesting, setRequesting] = useState(false);
+  const router = useRouter();
+  const { user, isSignedIn, noAccount, unreachable, retry } = useCurrentUser();
+  // Already signed in with a working account → straight into the portal.
+  useEffect(() => {
+    if (isSignedIn && user) router.replace("/portal");
+  }, [isSignedIn, user, router]);
   return (
     <main className="grid min-h-screen lg:grid-cols-[1.05fr_1fr]">
       <section className="hidden bg-pine p-12 text-white lg:flex lg:flex-col">
@@ -157,6 +193,19 @@ export default function PortalLoginPage() {
           </div>
           {requesting ? (
             <RequestAccessForm onBack={() => setRequesting(false)} />
+          ) : unreachable ? (
+            <div className="rounded-2xl border-2 border-pine/15 bg-white px-6 py-8">
+              <h2 className="text-2xl text-pine">Can&rsquo;t reach the server</h2>
+              <p className="mt-2 text-sm text-ink/60">
+                You&rsquo;re signed in, but the portal server didn&rsquo;t respond. It may still be
+                waking up — wait a few seconds and try again.
+              </p>
+              <Button className="mt-6 w-full" onClick={retry}>
+                Try again
+              </Button>
+            </div>
+          ) : noAccount ? (
+            <NoAccessCard onRequest={() => setRequesting(true)} />
           ) : (
             <>
               <SignIn

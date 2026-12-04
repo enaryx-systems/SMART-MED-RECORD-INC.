@@ -40,8 +40,12 @@ services:
         sync: false
       - key: AWS_SECRET_ACCESS_KEY # Supabase S3 secret access key
         sync: false
-      - key: FRONTEND_URL # the Vercel site, e.g. https://your-app.vercel.app (CORS)
+      - key: FRONTEND_URL # the Vercel site, e.g. https://your-app.vercel.app (links in emails)
         sync: false
+      # Browser origins allowed to call the API (`*` = Vercel preview URLs).
+      # Add your own domain here once it's connected.
+      - key: CORS_ORIGINS
+        value: https://smart-med-records.vercel.app,https://smart-med-records-*-enaryx-s-projects.vercel.app
       - key: APP_URL # same URL — used for links in emails
         sync: false
       - key: CLERK_SECRET_KEY

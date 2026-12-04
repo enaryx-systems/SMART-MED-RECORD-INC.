@@ -8,6 +8,24 @@ import { AppModule } from "./app.module";
 // nothing to gate manually when SENTRY_DSN is unset.
 Sentry.init({ dsn: process.env.SENTRY_DSN });
 
+/**
+ * Browser origins allowed to call the API: CORS_ORIGINS (comma-separated,
+ * `*` matches any run of characters, e.g. Vercel preview URLs), else
+ * FRONTEND_URL, else the local web app.
+ */
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function corsOrigins(): (string | RegExp)[] {
+  const raw = process.env.CORS_ORIGINS || process.env.FRONTEND_URL || "http://localhost:3000";
+  return raw
+    .split(",")
+    .map((o) => o.trim().replace(/\/$/, ""))
+    .filter(Boolean)
+    .map((o) =>
+      o.includes("*") ? new RegExp(`^${o.split("*").map(escapeRegExp).join("[a-z0-9-]*")}$`) : o,
+    );
+}
+
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
@@ -20,7 +38,7 @@ async function bootstrap() {
     }),
   );
   app.enableCors({
-    origin: process.env.FRONTEND_URL ?? "http://localhost:3000",
+    origin: corsOrigins(),
     credentials: true,
     // Let the web app read each download's real file name (cross-origin
     // fetches can't see this header otherwise, and every file would be

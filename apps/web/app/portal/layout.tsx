@@ -9,6 +9,7 @@ import { PortalHeader } from "@/components/portal/header";
 import { MmrSplitPanel, MmrSplitProvider } from "@/components/portal/mmr-split";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { isAllowed, ROLE_HOME } from "@/lib/auth/role-routes";
+import { PortalWaking } from "@/components/portal/portal-waking";
 
 const onest = Onest({
   subsets: ["latin"],
@@ -69,10 +70,8 @@ function PortalLayoutInner({ children }: { children: React.ReactNode }) {
 
   if (isLoading || !user || !isAllowed(user.role, pathname)) {
     return (
-      <div
-        className={`portal-shell flex min-h-screen items-center justify-center bg-[linear-gradient(180deg,#E4EFEB_0%,#EEF4F1_45%,#F6F8F7_100%)] text-ink/50 ${onest.variable}`}
-      >
-        Loading…
+      <div className={`portal-shell ${onest.variable}`}>
+        <PortalWaking />
       </div>
     );
   }

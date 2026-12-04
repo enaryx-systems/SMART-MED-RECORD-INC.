@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { ROLE_HOME } from "@/lib/auth/role-routes";
+import { PortalWaking } from "@/components/portal/portal-waking";
 
 export default function PortalIndexPage() {
   const router = useRouter();
@@ -18,5 +19,5 @@ export default function PortalIndexPage() {
     router.replace(ROLE_HOME[user.role]);
   }, [isLoading, isSignedIn, user, router]);
 
-  return null;
+  return <PortalWaking />;
 }
